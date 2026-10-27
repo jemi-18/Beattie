@@ -1,11 +1,19 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
-import type { Entry, EntryType, Helped, ListOptions, NewEntry } from './types';
+import type {
+  Entry,
+  EntryType,
+  Helped,
+  ListOptions,
+  NewEntry,
+  UrgeOutcome,
+} from './types';
 
 // ---------- Migrations ----------
 // Append new migrations to the end. Never edit one that has shipped.
 // The DB version is tracked with PRAGMA user_version.
 const MIGRATIONS: string[] = [
+  // 1: initial table
   `
   CREATE TABLE entries (
     id            TEXT PRIMARY KEY NOT NULL,
@@ -22,6 +30,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_entries_occurred_at ON entries (occurred_at);
   CREATE INDEX idx_entries_type ON entries (type);
+  `,
+  // 2: urge outcome (acted on vs resisted)
+  `
+  ALTER TABLE entries ADD COLUMN outcome TEXT CHECK (outcome IN ('acted','resisted'));
   `,
 ];
 
@@ -61,6 +73,7 @@ interface EntryRow {
   situation: string | null;
   coping_used: string | null;
   coping_helped: Helped | null;
+  outcome: UrgeOutcome | null;
   hunger_before: number | null;
   fullness_after: number | null;
   note: string | null;
@@ -82,6 +95,7 @@ function fromRow(r: EntryRow): Entry {
     situation: r.situation,
     copingUsed: r.coping_used,
     copingHelped: r.coping_helped,
+    outcome: r.outcome,
     hungerBefore: r.hunger_before,
     fullnessAfter: r.fullness_after,
     note: r.note,
@@ -90,6 +104,10 @@ function fromRow(r: EntryRow): Entry {
 
 // ---------- Public API ----------
 export async function createEntry(input: NewEntry): Promise<Entry> {
+  if (input.outcome && input.type !== 'urge') {
+    throw new Error("'outcome' can only be set on urge entries");
+  }
+
   const db = await getDb();
   const now = Date.now();
   const entry: Entry = {
@@ -101,6 +119,7 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     situation: input.situation ?? null,
     copingUsed: input.copingUsed ?? null,
     copingHelped: input.copingHelped ?? null,
+    outcome: input.outcome ?? null,
     hungerBefore: input.hungerBefore ?? null,
     fullnessAfter: input.fullnessAfter ?? null,
     note: input.note ?? null,
@@ -109,8 +128,8 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
   await db.runAsync(
     `INSERT INTO entries
       (id, type, occurred_at, created_at, emotions, situation,
-       coping_used, coping_helped, hunger_before, fullness_after, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       coping_used, coping_helped, outcome, hunger_before, fullness_after, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.id,
     entry.type,
     entry.occurredAt,
@@ -119,6 +138,7 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     entry.situation,
     entry.copingUsed,
     entry.copingHelped,
+    entry.outcome,
     entry.hungerBefore,
     entry.fullnessAfter,
     entry.note
@@ -173,11 +193,15 @@ export async function updateEntry(
   if (!existing) return null;
   const next: Entry = { ...existing, ...patch };
 
+  if (next.outcome && next.type !== 'urge') {
+    throw new Error("'outcome' can only be set on urge entries");
+  }
+
   const db = await getDb();
   await db.runAsync(
     `UPDATE entries SET
        type = ?, occurred_at = ?, emotions = ?, situation = ?,
-       coping_used = ?, coping_helped = ?, hunger_before = ?,
+       coping_used = ?, coping_helped = ?, outcome = ?, hunger_before = ?,
        fullness_after = ?, note = ?
      WHERE id = ?`,
     next.type,
@@ -186,6 +210,7 @@ export async function updateEntry(
     next.situation,
     next.copingUsed,
     next.copingHelped,
+    next.outcome,
     next.hungerBefore,
     next.fullnessAfter,
     next.note,
@@ -203,4 +228,15 @@ export async function deleteEntry(id: string): Promise<void> {
 export async function deleteAllData(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM entries');
+}
+
+// Users should always be able to take their data with them.
+// Returns all entries as a JSON string (sharing/saving it comes later).
+export async function exportAllData(): Promise<string> {
+  const entries = await listEntries();
+  return JSON.stringify(
+    { app: 'beattie', exportVersion: 1, exportedAt: Date.now(), entries },
+    null,
+    2
+  );
 }
