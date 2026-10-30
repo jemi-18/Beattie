@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomTabs, { type MainTab } from '../components/BottomTabs';
 import { colors, radius } from '../theme';
 
 const MUSIC = [
@@ -48,25 +48,19 @@ const MUSIC = [
   },
 ] as const;
 
-const TABS = [
-  { id: 'home', label: 'Home', icon: 'home-outline' },
-  { id: 'diary', label: 'Diary', icon: 'book-outline' },
-  { id: 'trends', label: 'Trends', icon: 'stats-chart-outline' },
-  { id: 'profile', label: 'Profile', icon: 'person-outline' },
-] as const;
-
-type HomeRoute = 'Support' | 'Urge' | 'LogBefore';
+export type HomeActionRoute = 'Support' | 'Urge' | 'LogBefore';
 
 interface LastEntry {
   time: string;
-  before: string;
-  after: string;
+  label: string;
 }
 
 interface HomeScreenProps {
   lastEntry?: LastEntry | null;
-  onNavigate?: (route: HomeRoute) => void;
-  onPlayTrack?: (trackId: string) => void;
+  entriesError?: string | null;
+  selectedTab: MainTab;
+  onNavigate: (route: HomeActionRoute) => void;
+  onSelectTab: (tab: MainTab) => void;
 }
 
 function greeting(date: Date) {
@@ -105,10 +99,11 @@ function Chip({
 
 export default function HomeScreen({
   lastEntry = null,
+  entriesError = null,
+  selectedTab,
   onNavigate,
-  onPlayTrack,
+  onSelectTab,
 }: HomeScreenProps) {
-  const [selectedTab, setSelectedTab] = useState('home');
   const now = new Date();
   const dateText = now.toLocaleDateString('en-CA', {
     weekday: 'long',
@@ -129,9 +124,7 @@ export default function HomeScreen({
             style={styles.helpButton}
             accessibilityRole="button"
             accessibilityLabel="Help and support"
-            accessibilityState={{ disabled: !onNavigate }}
-            disabled={!onNavigate}
-            onPress={() => onNavigate?.('Support')}
+            onPress={() => onNavigate('Support')}
           >
             <Ionicons name="heart-outline" size={20} color={colors.green} />
             <Text style={styles.helpText}>Help</Text>
@@ -149,14 +142,9 @@ export default function HomeScreen({
             One tap. Name what&apos;s underneath. No judgment.
           </Text>
           <Pressable
-            style={[
-              styles.urgeButton,
-              !onNavigate && styles.disabledButton,
-            ]}
+            style={styles.urgeButton}
             accessibilityRole="button"
-            accessibilityState={{ disabled: !onNavigate }}
-            disabled={!onNavigate}
-            onPress={() => onNavigate?.('Urge')}
+            onPress={() => onNavigate('Urge')}
           >
             <Text style={styles.urgeButtonText}>I feel an urge</Text>
           </Pressable>
@@ -171,15 +159,10 @@ export default function HomeScreen({
               </Text>
             </View>
             <Pressable
-              style={[
-                styles.addButton,
-                !onNavigate && styles.disabledButton,
-              ]}
+              style={styles.addButton}
               accessibilityRole="button"
               accessibilityLabel="Add diary entry"
-              accessibilityState={{ disabled: !onNavigate }}
-              disabled={!onNavigate}
-              onPress={() => onNavigate?.('LogBefore')}
+              onPress={() => onNavigate('LogBefore')}
             >
               <Text style={styles.addButtonText}>Add entry</Text>
             </Pressable>
@@ -187,12 +170,8 @@ export default function HomeScreen({
           <View style={styles.diaryPreview}>
             {lastEntry ? (
               <>
-                <Text style={styles.previewTime}>
-                  Today · {lastEntry.time}
-                </Text>
-                <Chip label={lastEntry.before} />
-                <Text style={styles.arrow}>→</Text>
-                <Chip label={lastEntry.after} tone="settled" />
+                <Text style={styles.previewTime}>Today · {lastEntry.time}</Text>
+                <Chip label={lastEntry.label} />
               </>
             ) : (
               <Text style={styles.previewTime}>No entries yet today</Text>
@@ -200,9 +179,15 @@ export default function HomeScreen({
           </View>
         </View>
 
+        {entriesError ? (
+          <Text accessibilityRole="alert" style={styles.errorText}>
+            Your entries could not be loaded: {entriesError}
+          </Text>
+        ) : null}
+
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Soothing music</Text>
-          <Text style={styles.sectionHint}>Tap to play</Text>
+          <Text style={styles.sectionHint}>Audio coming soon</Text>
         </View>
         <ScrollView
           horizontal
@@ -210,14 +195,10 @@ export default function HomeScreen({
           contentContainerStyle={styles.musicRow}
         >
           {MUSIC.map((track) => (
-            <Pressable
+            <View
               key={track.id}
               style={[styles.musicTile, { backgroundColor: track.bg }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Play ${track.label}`}
-              accessibilityState={{ disabled: !onPlayTrack }}
-              disabled={!onPlayTrack}
-              onPress={() => onPlayTrack?.(track.id)}
+              accessibilityLabel={`${track.label}, audio coming soon`}
             >
               <Ionicons
                 name={track.icon}
@@ -227,32 +208,12 @@ export default function HomeScreen({
               <Text style={[styles.musicLabel, { color: track.fg }]}>
                 {track.label}
               </Text>
-            </Pressable>
+            </View>
           ))}
         </ScrollView>
       </ScrollView>
 
-      <View style={styles.tabBar}>
-        {TABS.map((tab) => {
-          const isSelected = selectedTab === tab.id;
-          return (
-            <Pressable
-              key={tab.id}
-              style={styles.tabButton}
-              accessibilityRole="button"
-              accessibilityLabel={tab.label}
-              accessibilityState={{ selected: isSelected }}
-              onPress={() => setSelectedTab(tab.id)}
-            >
-              <Ionicons
-                name={tab.icon}
-                size={24}
-                color={isSelected ? colors.green : colors.textMuted}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
+      <BottomTabs selected={selectedTab} onSelect={onSelectTab} />
     </SafeAreaView>
   );
 }
@@ -308,7 +269,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  disabledButton: { opacity: 0.55 },
   urgeButtonText: { fontSize: 17, fontWeight: '800', color: '#FFFFFF' },
   card: {
     backgroundColor: colors.surface,
@@ -361,6 +321,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary },
   sectionHint: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  errorText: { color: colors.terracotta, fontSize: 14, lineHeight: 20 },
   musicRow: { gap: 10, paddingBottom: 4 },
   musicTile: {
     width: 112,
@@ -370,17 +331,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   musicLabel: { fontSize: 15, fontWeight: '800' },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopColor: colors.divider,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-    paddingBottom: 4,
-  },
-  tabButton: {
-    flex: 1,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });
