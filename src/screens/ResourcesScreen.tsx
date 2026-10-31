@@ -18,18 +18,22 @@ import { createResource, deleteResource, listResources } from '../storage/db';
 import type { Resource, ResourceKind } from '../storage/types';
 import { colors } from '../theme/colors';
 
+type IoniconName = keyof typeof Ionicons.glyphMap;
+
 type ResourceCategory = {
   key: string;
   label: string;
-  // Add the ghost illustrations to assets/ and set these, e.g.
-  // image: require('../../assets/ghost-knowledge.png')
+  // Shown inside the circle until a ghost illustration is added.
+  icon: IoniconName;
+  // Add the ghost illustrations to assets/ghosts/ and set these, e.g.
+  // image: require('../../assets/ghosts/ghost-knowledge.png')
   image?: ImageSourcePropType;
 };
 
 const CATEGORIES: ResourceCategory[] = [
-  { key: 'knowledge', label: 'Knowledge' },
-  { key: 'treatment', label: 'Treatment' },
-  { key: 'support', label: 'Support' },
+  { key: 'knowledge', label: 'Knowledge', icon: 'book-outline' },
+  { key: 'treatment', label: 'Treatment', icon: 'medkit-outline' },
+  { key: 'support', label: 'Support', icon: 'people-outline' },
 ];
 
 const KINDS: { key: ResourceKind; label: string }[] = [
@@ -129,7 +133,9 @@ export default function ResourcesScreen({ onCategoryPress, tipImage }: Props) {
               {cat.image ? (
                 <Image source={cat.image} style={styles.categoryImage} resizeMode="contain" />
               ) : (
-                <View style={[styles.categoryImage, styles.imagePlaceholder]} />
+                <View style={[styles.categoryImage, styles.iconCircle]}>
+                  <Ionicons name={cat.icon} size={40} color={colors.green} />
+                </View>
               )}
               <Text style={styles.categoryLabel}>{cat.label}</Text>
             </Pressable>
@@ -154,7 +160,9 @@ export default function ResourcesScreen({ onCategoryPress, tipImage }: Props) {
               {tipImage ? (
                 <Image source={tipImage} style={styles.tipImage} resizeMode="contain" />
               ) : (
-                <View style={[styles.tipImage, styles.imagePlaceholder]} />
+                <View style={[styles.tipImage, styles.tipIconCircle]}>
+                  <Ionicons name="heart-outline" size={34} color={colors.terracotta} />
+                </View>
               )}
               <View style={styles.flex}>
                 <Text style={styles.tipText}>
@@ -310,9 +318,11 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
   },
-  imagePlaceholder: {
+  iconCircle: {
     borderRadius: 40,
-    backgroundColor: colors.segmentBg,
+    backgroundColor: colors.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   categoryLabel: {
     marginTop: 10,
@@ -345,6 +355,12 @@ const styles = StyleSheet.create({
   tipImage: {
     width: 72,
     height: 72,
+  },
+  tipIconCircle: {
+    borderRadius: 36,
+    backgroundColor: colors.peach,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tipText: {
     fontSize: 16,
