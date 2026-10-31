@@ -19,7 +19,7 @@ export default function App() {
   return (
     <View style={styles.container}>
       <View style={styles.body}>
-        {tab === 'help' && <ResourcesScreen />}
+        {tab === 'help' && <ResourcesScreen onBack={() => setTab('home')} />}
         {tab === 'home' && <Placeholder title="Home" />}
         {tab === 'chat' && <Placeholder title="Chat" />}
         {tab === 'diary' && <Placeholder title="Diary" />}
