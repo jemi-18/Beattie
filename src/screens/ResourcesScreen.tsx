@@ -281,7 +281,8 @@ export default function ResourcesScreen({ onBack, onCategoryPress, tipImage }: P
   );
 }
 
-const CARD_RADIUS = 24;
+// Matches radius.card in the Home page theme (src/theme.ts on feature/home-page).
+const CARD_RADIUS = 22;
 
 const cardShadow = {
   shadowColor: '#000',
