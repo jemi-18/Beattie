@@ -6,6 +6,9 @@ import type {
   Helped,
   ListOptions,
   NewEntry,
+  NewResource,
+  Resource,
+  ResourceKind,
   UrgeOutcome,
 } from './types';
 
@@ -34,6 +37,16 @@ const MIGRATIONS: string[] = [
   // 2: urge outcome (acted on vs resisted)
   `
   ALTER TABLE entries ADD COLUMN outcome TEXT CHECK (outcome IN ('acted','resisted'));
+  `,
+  // 3: user's own coping resources (hobbies, activities, quotes...)
+  `
+  CREATE TABLE resources (
+    id         TEXT PRIMARY KEY NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('hobby','activity','quote','other')),
+    text       TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_resources_created_at ON resources (created_at);
   `,
 ];
 
@@ -224,18 +237,69 @@ export async function deleteEntry(id: string): Promise<void> {
   await db.runAsync('DELETE FROM entries WHERE id = ?', id);
 }
 
+// ---------- Resources ----------
+interface ResourceRow {
+  id: string;
+  kind: ResourceKind;
+  text: string;
+  created_at: number;
+}
+
+export async function createResource(input: NewResource): Promise<Resource> {
+  const text = input.text.trim();
+  if (!text) throw new Error('Resource text cannot be empty');
+
+  const db = await getDb();
+  const resource: Resource = {
+    id: Crypto.randomUUID(),
+    kind: input.kind,
+    text,
+    createdAt: Date.now(),
+  };
+  await db.runAsync(
+    'INSERT INTO resources (id, kind, text, created_at) VALUES (?, ?, ?, ?)',
+    resource.id,
+    resource.kind,
+    resource.text,
+    resource.createdAt
+  );
+  return resource;
+}
+
+export async function listResources(): Promise<Resource[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<ResourceRow>(
+    'SELECT * FROM resources ORDER BY created_at DESC'
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    text: r.text,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function deleteResource(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM resources WHERE id = ?', id);
+}
+
 // Users should always be able to erase their data.
 export async function deleteAllData(): Promise<void> {
   const db = await getDb();
-  await db.runAsync('DELETE FROM entries');
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM entries');
+    await db.runAsync('DELETE FROM resources');
+  });
 }
 
 // Users should always be able to take their data with them.
-// Returns all entries as a JSON string (sharing/saving it comes later).
+// Returns all entries and resources as a JSON string (sharing/saving it comes later).
 export async function exportAllData(): Promise<string> {
   const entries = await listEntries();
+  const resources = await listResources();
   return JSON.stringify(
-    { app: 'beattie', exportVersion: 1, exportedAt: Date.now(), entries },
+    { app: 'beattie', exportVersion: 2, exportedAt: Date.now(), entries, resources },
     null,
     2
   );

@@ -37,3 +37,15 @@ export interface ListOptions {
   type?: EntryType;
   limit?: number;
 }
+
+// A coping resource the person adds on the Help > Your Resources screen.
+export type ResourceKind = 'hobby' | 'activity' | 'quote' | 'other';
+
+export interface Resource {
+  id: string;
+  kind: ResourceKind;
+  text: string;      // e.g. 'Play piano', 'Call my sister'
+  createdAt: number; // ms since epoch, UTC
+}
+
+export type NewResource = Pick<Resource, 'kind' | 'text'>;
