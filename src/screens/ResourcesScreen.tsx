@@ -51,11 +51,13 @@ const KIND_LABEL: Record<ResourceKind, string> = {
 };
 
 type Props = {
+  // Called when the Back button is tapped. The button is hidden if not set.
+  onBack?: () => void;
   onCategoryPress?: (key: string) => void;
   tipImage?: ImageSourcePropType; // ghost holding the heart
 };
 
-export default function ResourcesScreen({ onCategoryPress, tipImage }: Props) {
+export default function ResourcesScreen({ onBack, onCategoryPress, tipImage }: Props) {
   const [tipDismissed, setTipDismissed] = useState(false);
   const [resources, setResources] = useState<Resource[]>([]);
   const [adding, setAdding] = useState(false);
@@ -114,6 +116,19 @@ export default function ResourcesScreen({ onCategoryPress, tipImage }: Props) {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {onBack && (
+          <Pressable
+            onPress={onBack}
+            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Back to Home"
+          >
+            <Ionicons name="chevron-back" size={18} color={colors.textPrimary} />
+            <Text style={styles.backText}>Back</Text>
+          </Pressable>
+        )}
+
         <Text style={styles.heading}>Resources</Text>
 
         <ScrollView
@@ -286,6 +301,29 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 40,
   },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 2,
+    marginLeft: 20,
+    marginBottom: 16,
+    paddingLeft: 8,
+    paddingRight: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  backButtonPressed: {
+    backgroundColor: colors.segmentBg,
+  },
+  backText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
   heading: {
     fontSize: 26,
     fontWeight: '700',
@@ -412,7 +450,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(43, 40, 48, 0.35)',
+    backgroundColor: 'rgba(38, 51, 44, 0.35)',
   },
   sheet: {
     backgroundColor: colors.background,
