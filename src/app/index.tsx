@@ -7,11 +7,11 @@ import { getCurrentUser } from '@/storage/auth';
 
 // Opens Home if someone is already signed in on this device, otherwise Welcome.
 export default function Index() {
-  const [target, setTarget] = useState<'/home' | '/welcome' | null>(null);
+  const [target, setTarget] = useState<'/today' | '/welcome' | null>(null);
 
   useEffect(() => {
     getCurrentUser()
-      .then((user) => setTarget(user ? '/home' : '/welcome'))
+      .then((user) => setTarget(user ? '/today' : '/welcome'))
       .catch(() => setTarget('/welcome'));
   }, []);
 

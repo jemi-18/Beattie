@@ -22,7 +22,7 @@ export default function WelcomeScreen() {
     try {
       const user = await continueWith(provider);
       if (user) {
-        router.replace('/home');
+        router.replace('/today');
       } else {
         setBusy(false); // the person closed the Google / Facebook sheet
       }

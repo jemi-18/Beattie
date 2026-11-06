@@ -51,7 +51,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       await signUp({ email, password, displayName: name });
-      router.replace('/home');
+      router.replace('/today');
     } catch (err) {
       if (err instanceof AuthError && err.code === 'email_taken') {
         setErrors((e) => ({ ...e, email: err.message }));

@@ -1,0 +1,111 @@
+# BEATTIE build plan (from the app mockup)
+
+Built one section at a time. Each section is its own branch and pull request.
+
+| # | Section | Mockup screens | Status |
+|---|---|---|---|
+| 0 | Welcome, Login, Sign up, accounts | (done earlier) | Done |
+| 1 | App shell + Today | Bottom tabs, Today (greeting, next eat window, urge card, today's meals, nutrition card) | Done |
+| 2 | Log a meal | Meal type tabs, food search, tags, "Calories hidden by design", staying power | Done |
+| 3 | Meal check-ins | "How are you arriving?" (hunger 1–5, feelings, body/mind), "How do you feel now?" (fullness, mood shift, how did you eat), pattern spotted | Done |
+| 4 | Urge | Urge check (tap button, this week), "What's underneath?", how strong, what would help, ride-the-wave timer | Done |
+| 5 | Rhythm + nudges | Time since eating ring, eating windows, nudge settings, phone notifications | Done |
+| 6 | Wins | Streak, levels, points, badges, spend points | Done |
+| 7 | Calm sounds (extra, not in mockup) | Calm sounds screen, card on Urge tab, sound chips on the urge timer | Done |
+| 8 | Settings + Get support (extra) | Settings screen (profile, export, delete logs, log out, delete account), Get support screen, trusted contact | **Done** |
+
+## Decisions made in Section 2 (change if the team disagrees)
+
+- Foods come from a built-in list (`src/data/foods.ts`, about 70 foods), plus "Add your own".
+- A meal stores only its meal type and the foods' names and nutrition tags
+  (migration 3 in `db.ts`). Portions like "1 bowl" are shown as hints only, never stored,
+  so the "no food quantity" rule in `types.ts` still holds. No calories anywhere.
+- "Staying power" is worked out from the tags and shown in words.
+
+## Decisions made in Section 3 (team answers)
+
+- Hunger and fullness stay on a **1–5** scale (1 empty / still hungry, 3 ready / satisfied, 5 very full).
+- Feelings **before** and **after** a meal are stored separately but on the same meal entry:
+  `emotions` = before, `feelings_after` = after (migration 4 in `db.ts`, which also adds
+  `hunger_source` and `eating_style`).
+- Flow: Log → "How are you arriving?" → Start eating → Today shows "How did it land? Check in"
+  → "How do you feel now?" → Save meal. The 20-minute phone reminder comes in Section 5.
+- "Pattern spotted" appears only after 3+ similar check-ins, and only for encouraging patterns.
+
+## Decisions made in Section 4
+
+- Tapping the big button saves the urge immediately ("logging the moment is the win"),
+  then asks what's underneath. Closing at any point keeps the urge logged.
+- Urge feelings go in `emotions`; strength (1–5, Light → Very strong) in the new
+  `intensity` column (migration 5); the chosen help in `coping_used`.
+- Every help option starts a 10-minute timer with a breathing circle. "Planned snack" also
+  offers "Log my snack". Afterwards: "The urge passed" (outcome resisted, helped yes),
+  "It eased a little" (helped somewhat) or "I ate, and that's okay" (outcome acted).
+- "This week" groups the last 7 days by time of day: Morn 5–11, Midday 11–3, 3 to 5,
+  Eve 5–9, Late 9–5.
+- The timer only runs while the screen is open; a background reminder comes with
+  notifications in Section 5.
+
+## Decisions made in Section 5
+
+- Eating windows are fixed for now: Breakfast 8:30, Lunch 12:30, Snack 3:30 pm, Dinner 7:00 pm,
+  45 min each (`src/utils/rhythm.ts`). Today and Rhythm both use them.
+- "Time since eating" uses the typical gap learned from the last 2 weeks (median of gaps
+  between 1.5 and 6 hrs, needs 3+), otherwise 3.5 hrs.
+- Nudges are local notifications (`expo-notifications`), which work in Expo Go and on the
+  phone without a server. Settings are saved with `expo-sqlite/kv-store`.
+  - Eat-window reminder: 10 min before each window not yet eaten.
+  - Long-gap alert: 4 hrs after the last meal.
+  - After-meal check-in: 20 min after "Start eating" (opens the After screen).
+  - Urge timer: when the 10 minutes are up.
+  - Quiet hours 10 pm to 7 am skip all nudges.
+- Tapping a nudge opens the related screen. Notifications don't run in the web preview.
+
+## Decisions made in Section 6
+
+- Rewards are for showing up, never for eating less: every meal earns the same points, and an
+  urge earns the same points whatever happened (`src/data/wins.ts`).
+  - Meal 10, before check-in 5, after check-in 10, urge 15 (+5 if named, +10 if a coping step was chosen).
+- Points, streak, level and badges are worked out from the logs each time, so they can't drift
+  out of sync. Only points spent and rewards unlocked are saved (`src/storage/rewards.ts`).
+- Streak: days in a row with any log; it isn't broken until a whole day passes without one.
+- Levels: Seedling 0, Sprout 150, Steady 400, Rooted 900, Flourishing 1600.
+- 12 badges, including the mockup's Urge spotter, Wave rider, On rhythm, Mood mapper,
+  Present plate and Night owl.
+- Themes can be unlocked with points, but applying a theme to the whole app is a follow-up
+  (every screen would need to read colours from a theme instead of fixed values).
+
+## Decisions made in Section 7 (calm sounds)
+
+- Four looping sounds: soft piano, gentle rain, ocean waves, warm hum. We made them ourselves with `scripts/make_sounds.py`, so there are no licence questions. Each file is under 0.5 MB.
+- They live in `assets/sounds/` and play on the phone, with no internet and no account needed.
+- One sound plays at a time. Tap it to play, tap again to pause, or tap a different one to switch.
+- The sounds play even when the iPhone ring switch is on silent, and they mix with other audio rather than stopping it.
+- The Calm sounds screen fades out after 5, 10 or 20 minutes (10 is the default), or you can choose "Keep playing".
+- On the urge timer, the sound fades out when the timer ends or when you tap "I'm ready to check in".
+- Sounds stop when you leave the screen. There's no background playback and no microphone permission.
+
+## Decisions made in Section 8 (settings and support)
+
+- Settings opens from the person icon at the top right of Today. The temporary "Log out" link on Today is gone.
+- Get support is at the top of Settings and also linked from the Urge tab ("Feeling overwhelmed? Get support").
+- Get support shows:
+  - an emergency card (911)
+  - NEDIC (1-866-633-4220, plus live chat on nedic.ca)
+  - the 9-8-8 Suicide Crisis Helpline (call or text)
+  - a note that Beattie isn't medical advice
+- These helpline details were checked on each service's own website in November 2026. **Re-check them before any public release.**
+- "Your person" is one trusted contact, saved only on the phone. They appear on the urge timer when someone chooses "Text someone", with Text and Call buttons. The text message is pre-filled with a short hello.
+- Export my data:
+  - On a phone, it opens the share sheet with a JSON copy of every log.
+  - On web, it downloads `beattie-export-YYYY-MM-DD.json`.
+- Delete all logs erases meals, check-ins, urges and points spent. The account stays.
+- Delete account erases everything: logs, points, nudge settings and the trusted contact. It also cancels any scheduled nudges and signs out of Google or Facebook.
+- Both delete buttons ask "Keep it / Yes, delete" right below the button first. We didn't use a pop-up because pop-ups don't work in the web preview.
+
+## Ideas for after the mockup
+
+- Let people set their own eating-window times.
+- Apply unlocked themes.
+- Settings screen (name, log out, export or delete data using `exportAllData` / `deleteAllData`).
+- Real Google/Facebook sign-in once keys and a development build exist (`docs/social-sign-in.md`).

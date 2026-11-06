@@ -41,7 +41,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await logIn(email, password);
-      router.replace('/home');
+      router.replace('/today');
     } catch (err) {
       const message =
         err instanceof AuthError

@@ -2,9 +2,13 @@ import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 import type {
   Entry,
+  EatingStyle,
   EntryType,
   Helped,
+  HungerSource,
   ListOptions,
+  MealFood,
+  MealSlot,
   NewEntry,
   UrgeOutcome,
 } from './types';
@@ -34,6 +38,22 @@ const MIGRATIONS: string[] = [
   // 2: urge outcome (acted on vs resisted)
   `
   ALTER TABLE entries ADD COLUMN outcome TEXT CHECK (outcome IN ('acted','resisted'));
+  `,
+  // 3: meal slot + foods eaten (names and nutrition tags only, no amounts)
+  `
+  ALTER TABLE entries ADD COLUMN meal_slot TEXT CHECK (meal_slot IN ('breakfast','lunch','dinner','snack'));
+  ALTER TABLE entries ADD COLUMN foods TEXT NOT NULL DEFAULT '[]';
+  `,
+  // 4: meal check-ins. Feelings before eating stay in 'emotions';
+  // feelings after, where the hunger came from and how they ate live alongside.
+  `
+  ALTER TABLE entries ADD COLUMN feelings_after TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE entries ADD COLUMN hunger_source TEXT CHECK (hunger_source IN ('body','mind','both'));
+  ALTER TABLE entries ADD COLUMN eating_style TEXT NOT NULL DEFAULT '[]';
+  `,
+  // 5: how strong an urge felt (1-5)
+  `
+  ALTER TABLE entries ADD COLUMN intensity INTEGER CHECK (intensity BETWEEN 1 AND 5);
   `,
 ];
 
@@ -77,15 +97,25 @@ interface EntryRow {
   hunger_before: number | null;
   fullness_after: number | null;
   note: string | null;
+  meal_slot: MealSlot | null;
+  foods: string;
+  feelings_after: string;
+  hunger_source: HungerSource | null;
+  eating_style: string;
+  intensity: number | null;
+}
+
+function parseJsonArray<T>(text: string | null | undefined): T[] {
+  try {
+    const value = JSON.parse(text ?? '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
 }
 
 function fromRow(r: EntryRow): Entry {
-  let emotions: string[] = [];
-  try {
-    emotions = JSON.parse(r.emotions);
-  } catch {
-    emotions = [];
-  }
+  const emotions = parseJsonArray<string>(r.emotions);
   return {
     id: r.id,
     type: r.type,
@@ -99,7 +129,29 @@ function fromRow(r: EntryRow): Entry {
     hungerBefore: r.hunger_before,
     fullnessAfter: r.fullness_after,
     note: r.note,
+    mealSlot: r.meal_slot,
+    foods: parseJsonArray<MealFood>(r.foods),
+    feelingsAfter: parseJsonArray<string>(r.feelings_after),
+    hungerSource: r.hunger_source,
+    eatingStyle: parseJsonArray<EatingStyle>(r.eating_style),
+    intensity: r.intensity,
   };
+}
+
+function checkUrgeFields(e: Pick<Entry, 'type' | 'intensity'>) {
+  if (e.type !== 'urge' && e.intensity !== null) {
+    throw new Error("'intensity' can only be set on urge entries");
+  }
+}
+
+function checkMealFields(
+  e: Pick<Entry, 'type' | 'mealSlot' | 'foods' | 'feelingsAfter' | 'hungerSource' | 'eatingStyle'>
+) {
+  const hasMealData =
+    e.mealSlot || e.foods.length || e.feelingsAfter.length || e.hungerSource || e.eatingStyle.length;
+  if (e.type !== 'meal' && hasMealData) {
+    throw new Error('Meal fields can only be set on meal entries');
+  }
 }
 
 // ---------- Public API ----------
@@ -123,13 +175,22 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     hungerBefore: input.hungerBefore ?? null,
     fullnessAfter: input.fullnessAfter ?? null,
     note: input.note ?? null,
+    mealSlot: input.mealSlot ?? null,
+    foods: input.foods ?? [],
+    feelingsAfter: input.feelingsAfter ?? [],
+    hungerSource: input.hungerSource ?? null,
+    eatingStyle: input.eatingStyle ?? [],
+    intensity: input.intensity ?? null,
   };
+  checkMealFields(entry);
+  checkUrgeFields(entry);
 
   await db.runAsync(
     `INSERT INTO entries
       (id, type, occurred_at, created_at, emotions, situation,
-       coping_used, coping_helped, outcome, hunger_before, fullness_after, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       coping_used, coping_helped, outcome, hunger_before, fullness_after, note,
+       meal_slot, foods, feelings_after, hunger_source, eating_style, intensity)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.id,
     entry.type,
     entry.occurredAt,
@@ -141,7 +202,13 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     entry.outcome,
     entry.hungerBefore,
     entry.fullnessAfter,
-    entry.note
+    entry.note,
+    entry.mealSlot,
+    JSON.stringify(entry.foods),
+    JSON.stringify(entry.feelingsAfter),
+    entry.hungerSource,
+    JSON.stringify(entry.eatingStyle),
+    entry.intensity
   );
   return entry;
 }
@@ -196,13 +263,16 @@ export async function updateEntry(
   if (next.outcome && next.type !== 'urge') {
     throw new Error("'outcome' can only be set on urge entries");
   }
+  checkMealFields(next);
+  checkUrgeFields(next);
 
   const db = await getDb();
   await db.runAsync(
     `UPDATE entries SET
        type = ?, occurred_at = ?, emotions = ?, situation = ?,
        coping_used = ?, coping_helped = ?, outcome = ?, hunger_before = ?,
-       fullness_after = ?, note = ?
+       fullness_after = ?, note = ?, meal_slot = ?, foods = ?,
+       feelings_after = ?, hunger_source = ?, eating_style = ?, intensity = ?
      WHERE id = ?`,
     next.type,
     next.occurredAt,
@@ -214,6 +284,12 @@ export async function updateEntry(
     next.hungerBefore,
     next.fullnessAfter,
     next.note,
+    next.mealSlot,
+    JSON.stringify(next.foods),
+    JSON.stringify(next.feelingsAfter),
+    next.hungerSource,
+    JSON.stringify(next.eatingStyle),
+    next.intensity,
     id
   );
   return next;

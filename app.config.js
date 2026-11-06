@@ -32,6 +32,11 @@ module.exports = ({ config }) => {
     ...config,
     plugins: [
       ...(config.plugins ?? []),
+      // Calm sounds only play audio: no microphone, no background playback.
+      [
+        pluginFile('expo-audio'),
+        { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false },
+      ],
       [
         pluginFile('@react-native-google-signin', 'google-signin'),
         { iosUrlScheme: googleIosUrlScheme(env('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID')) },
