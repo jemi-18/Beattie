@@ -51,7 +51,8 @@ export interface Entry {
   hungerBefore: number | null;  // optional 1-5 scale (1 empty, 3 ready, 5 very full)
   fullnessAfter: number | null; // optional 1-5 scale (1 still hungry, 3 satisfied, 5 very full)
   note: string | null;
-  mealSlot: MealSlot | null;    // meal entries only
+  mealSlot: MealSlot | null;    // meal entries only; null for an "Other" meal
+  mealLabel: string | null;     // meal entries only: the person's own name for an "Other" meal, e.g. 'Brunch'
   foods: MealFood[];            // meal entries only; [] otherwise
   feelingsAfter: string[];      // meal entries only: feelings AFTER eating
   hungerSource: HungerSource | null; // meal entries only: where the hunger came from

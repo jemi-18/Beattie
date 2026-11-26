@@ -6,6 +6,10 @@
 // Passwords are never stored. We store a PBKDF2-SHA256 hash with a random
 // per-user salt. The iteration count is saved per user so it can be raised later.
 //
+// What we save when someone registers: id, email, first name (optional), how they signed
+// up (email / Google / Facebook), when they joined and when they last signed in. For email
+// accounts, a password hash and salt. Google/Facebook accounts are linked in user_identities.
+//
 // Note: these accounts exist only on this phone. Moving to a cloud backend later
 // means replacing the functions below; the screens only use the public API.
 import * as SQLite from 'expo-sqlite';
@@ -13,12 +17,18 @@ import * as Crypto from 'expo-crypto';
 import { pbkdf2 } from '@noble/hashes/pbkdf2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
+import { setActiveUserId } from './activeUser';
+
 // ---------- Types ----------
+export type SignUpMethod = 'email' | 'google' | 'facebook' | 'apple';
+
 export interface User {
   id: string;
   email: string;
   displayName: string | null;
   createdAt: number;
+  signUpMethod: SignUpMethod;
+  lastLoginAt: number | null;
 }
 
 export type AuthErrorCode = 'email_taken' | 'invalid_credentials';
@@ -61,6 +71,15 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (provider, provider_user_id)
   );
   CREATE INDEX idx_user_identities_user ON user_identities (user_id);
+  `,
+  // 3: how the account was created, and when it was last used.
+  `
+  ALTER TABLE users ADD COLUMN signup_method TEXT NOT NULL DEFAULT 'email'
+    CHECK (signup_method IN ('email','google','facebook','apple'));
+  ALTER TABLE users ADD COLUMN last_login_at INTEGER;
+  UPDATE users SET signup_method = (
+    SELECT i.provider FROM user_identities i WHERE i.user_id = users.id ORDER BY i.linked_at LIMIT 1
+  ) WHERE password_hash = '' AND EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = users.id);
   `,
 ];
 
@@ -133,22 +152,30 @@ interface UserRow {
   password_salt: string;
   hash_iterations: number;
   created_at: number;
+  signup_method: SignUpMethod;
+  last_login_at: number | null;
 }
 
 function toUser(r: UserRow): User {
-  return { id: r.id, email: r.email, displayName: r.display_name, createdAt: r.created_at };
+  return {
+    id: r.id,
+    email: r.email,
+    displayName: r.display_name,
+    createdAt: r.created_at,
+    signUpMethod: r.signup_method ?? 'email',
+    lastLoginAt: r.last_login_at ?? null,
+  };
 }
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-async function startSession(db: SQLite.SQLiteDatabase, userId: string): Promise<void> {
-  await db.runAsync(
-    'INSERT OR REPLACE INTO session (id, user_id, signed_in_at) VALUES (1, ?, ?)',
-    userId,
-    Date.now()
-  );
+async function startSession(db: SQLite.SQLiteDatabase, userId: string): Promise<number> {
+  const now = Date.now();
+  await db.runAsync('INSERT OR REPLACE INTO session (id, user_id, signed_in_at) VALUES (1, ?, ?)', userId, now);
+  await db.runAsync('UPDATE users SET last_login_at = ? WHERE id = ?', now, userId);
+  return now;
 }
 
 // ---------- Public API ----------
@@ -179,13 +206,15 @@ export async function signUp(input: {
     email,
     displayName: input.displayName?.trim() || null,
     createdAt: Date.now(),
+    signUpMethod: 'email',
+    lastLoginAt: null,
   };
 
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO users
-        (id, email, display_name, password_hash, password_salt, hash_iterations, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        (id, email, display_name, password_hash, password_salt, hash_iterations, created_at, signup_method)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'email')`,
       user.id,
       user.email,
       user.displayName,
@@ -194,8 +223,9 @@ export async function signUp(input: {
       HASH_ITERATIONS,
       user.createdAt
     );
-    await startSession(db, user.id);
+    user.lastLoginAt = await startSession(db, user.id);
   });
+  setActiveUserId(user.id);
   return user;
 }
 
@@ -229,8 +259,9 @@ export async function logIn(emailInput: string, password: string): Promise<User>
     throw new AuthError('invalid_credentials', 'That email and password don’t match an account on this device.');
   }
 
-  await startSession(db, row.id);
-  return toUser(row);
+  const lastLoginAt = await startSession(db, row.id);
+  setActiveUserId(row.id);
+  return { ...toUser(row), lastLoginAt };
 }
 
 export type IdentityProvider = 'google' | 'facebook' | 'apple';
@@ -257,6 +288,7 @@ export async function signInWithIdentity(identity: {
       identity.provider,
       identity.providerUserId
     );
+    const name = identity.displayName?.trim() || null;
     if (linked) {
       user = toUser(linked);
     } else {
@@ -267,17 +299,20 @@ export async function signInWithIdentity(identity: {
         user = {
           id: Crypto.randomUUID(),
           email,
-          displayName: identity.displayName?.trim() || null,
+          displayName: name,
           createdAt: now,
+          signUpMethod: identity.provider,
+          lastLoginAt: null,
         };
         await db.runAsync(
           `INSERT INTO users
-            (id, email, display_name, password_hash, password_salt, hash_iterations, created_at)
-           VALUES (?, ?, ?, '', '', 0, ?)`,
+            (id, email, display_name, password_hash, password_salt, hash_iterations, created_at, signup_method)
+           VALUES (?, ?, ?, '', '', 0, ?, ?)`,
           user.id,
           user.email,
           user.displayName,
-          user.createdAt
+          user.createdAt,
+          identity.provider
         );
       }
       await db.runAsync(
@@ -289,9 +324,15 @@ export async function signInWithIdentity(identity: {
         now
       );
     }
-    await startSession(db, user.id);
+    // Fill in a first name from Google/Facebook if the account didn't have one yet.
+    if (!user.displayName && name) {
+      await db.runAsync('UPDATE users SET display_name = ? WHERE id = ?', name, user.id);
+      user.displayName = name;
+    }
+    user.lastLoginAt = await startSession(db, user.id);
   });
 
+  setActiveUserId(user!.id);
   return user!;
 }
 
@@ -301,16 +342,32 @@ export async function getCurrentUser(): Promise<User | null> {
   const row = await db.getFirstAsync<UserRow>(
     `SELECT u.* FROM session s JOIN users u ON u.id = s.user_id WHERE s.id = 1`
   );
-  return row ? toUser(row) : null;
+  const user = row ? toUser(row) : null;
+  setActiveUserId(user?.id ?? null);
+  return user;
+}
+
+// Which sign-in methods this account can use, e.g. ['email', 'google'].
+export async function getSignInMethods(userId: string): Promise<SignUpMethod[]> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', userId);
+  const links = await db.getAllAsync<{ provider: SignUpMethod }>(
+    'SELECT provider FROM user_identities WHERE user_id = ? ORDER BY linked_at',
+    userId
+  );
+  const methods: SignUpMethod[] = row?.password_hash ? ['email'] : [];
+  return [...methods, ...links.map((l) => l.provider)];
 }
 
 export async function logOut(): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM session');
+  setActiveUserId(null);
 }
 
 // Users should always be able to remove their account.
 export async function deleteAccount(userId: string): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM users WHERE id = ?', userId);
+  setActiveUserId(null);
 }

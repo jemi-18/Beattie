@@ -9,6 +9,7 @@ import { AndroidImportance } from 'expo-notifications';
 
 import { listEntries } from '@/storage/db';
 import { getNudgeSettings, isQuietTime } from '@/storage/settings';
+import { getWindowTimes } from '@/storage/windows';
 import { LONG_GAP_MS, windowsForDay } from '@/utils/rhythm';
 import { startOfDay } from '@/utils/time';
 
@@ -98,6 +99,7 @@ export async function rescheduleNudges(): Promise<void> {
   if (!(await hasPermission())) return;
   try {
     const settings = await getNudgeSettings();
+    const times = await getWindowTimes();
     await cancel('beattie-window-');
     await cancel(ID.longGap);
 
@@ -107,7 +109,7 @@ export async function rescheduleNudges(): Promise<void> {
 
     if (settings.windowReminders) {
       const day = new Date(now).toDateString();
-      for (const w of windowsForDay(mealsToday, now)) {
+      for (const w of windowsForDay(mealsToday, now, times)) {
         if (w.status !== 'up_next' && w.status !== 'planned') continue;
         const at = w.start - REMINDER_BEFORE_MS;
         if (quiet(at)) continue;

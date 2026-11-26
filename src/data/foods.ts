@@ -1,7 +1,8 @@
 // Built-in food list for "Log a meal".
 // Each food has a typical serving word (shown as a hint only, never stored or
 // tracked) and gentle nutrition tags. No calories or amounts, by design.
-import type { MealSlot, NutritionTag } from '@/storage/types';
+import type { Entry, MealSlot, NutritionTag } from '@/storage/types';
+import { mealNameForTime, slotForTime as slotForTimeMs } from '@/utils/rhythm';
 
 export interface Food {
   id: string;
@@ -135,12 +136,9 @@ export function searchFoods(query: string, slot: MealSlot, limit = 8): Food[] {
 }
 
 // Meal slot that fits the current time (the chip selected when the screen opens).
+// Follows the person's own eating-window times (see src/utils/rhythm.ts).
 export function slotForTime(date = new Date()): MealSlot {
-  const minutes = date.getHours() * 60 + date.getMinutes();
-  if (minutes < 10 * 60 + 30) return 'breakfast';
-  if (minutes < 15 * 60) return 'lunch';
-  if (minutes < 17 * 60 + 30) return 'snack';
-  return 'dinner';
+  return slotForTimeMs(date.getTime());
 }
 
 // "Staying power": a rough, kind guess at how long a meal may keep someone full,
@@ -163,4 +161,12 @@ export function stayingPower(tags: NutritionTag[]): StayingPower {
     detail: 'Likely to keep you going about 1 to 2 hrs. Adding protein or fibre can help it last.',
     amount: 0.3,
   };
+}
+
+// What to call a logged meal: the person's own name for an "Other" meal, else its meal type.
+export const OTHER_LABEL = 'Other';
+export function mealTitle(meal: Pick<Entry, 'mealSlot' | 'mealLabel' | 'occurredAt'>): string {
+  if (meal.mealLabel) return meal.mealLabel;
+  if (meal.mealSlot) return SLOT_LABELS[meal.mealSlot];
+  return mealNameForTime(meal.occurredAt);
 }

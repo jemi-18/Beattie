@@ -7,10 +7,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
 import { colors } from '@/constants/colors';
-import { getCurrentUser, logOut, type User } from '@/storage/auth';
+import { getCurrentUser, getSignInMethods, logOut, type SignUpMethod, type User } from '@/storage/auth';
 import { exportAllData, listEntries } from '@/storage/db';
 import { deleteAllLogs, deleteEverything } from '@/storage/reset';
+import { cancelAllNudges } from '@/notifications/nudges';
 import { signOutOfProviders } from '@/storage/socialAuth';
+
+const METHOD_LABELS: Record<SignUpMethod, string> = {
+  email: 'Email',
+  google: 'Google',
+  facebook: 'Facebook',
+  apple: 'Apple',
+};
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 type Danger = 'logs' | 'account';
@@ -39,8 +47,13 @@ export default function SettingsScreen() {
     tone: 'info' | 'error';
   } | null>(null);
 
+  const [methods, setMethods] = useState<SignUpMethod[]>([]);
+
   const refresh = useCallback(() => {
-    getCurrentUser().then(setUser);
+    getCurrentUser().then((u) => {
+      setUser(u);
+      if (u) getSignInMethods(u.id).then(setMethods);
+    });
     listEntries()
       .then((rows) => setCount(rows.length))
       .catch(() => setCount(0));
@@ -96,7 +109,7 @@ export default function SettingsScreen() {
       } else {
         const current = user ?? (await getCurrentUser());
         if (!current) throw new Error('Not signed in');
-        await deleteEverything(current.id);
+        await deleteEverything(current.id, current.email);
         router.replace('/welcome');
       }
     } catch {
@@ -112,6 +125,7 @@ export default function SettingsScreen() {
   async function handleLogOut() {
     setBusy('logout');
     await signOutOfProviders().catch(() => {});
+    await cancelAllNudges().catch(() => {}); // reminders belong to this account
     await logOut();
     router.replace('/welcome');
   }
@@ -182,6 +196,11 @@ export default function SettingsScreen() {
             {since ? <Text style={styles.profileMeta}>With Beattie since {since}</Text> : null}
           </View>
         </View>
+        {methods.length ? (
+          <Text style={styles.muted}>
+            Signs in with {methods.map((m) => METHOD_LABELS[m]).join(' and ')}. Saved only on this phone.
+          </Text>
+        ) : null}
 
         {/* Support first: it matters most */}
         <Row
@@ -202,7 +221,15 @@ export default function SettingsScreen() {
             onPress={() => router.push('/rhythm')}
           />
           <Row grouped icon="musical-notes-outline" title="Calm sounds" onPress={() => router.push('/calm')} />
-          <Row grouped icon="star-outline" title="Your wins" onPress={() => router.push('/wins')} last />
+          <Row grouped icon="time-outline" title="History" detail="Edit or delete a meal or urge" onPress={() => router.push('/history')} />
+          <Row grouped icon="star-outline" title="Your wins" onPress={() => router.push('/wins')} />
+          <Row
+            grouped
+            icon="book-outline"
+            title="See the intro again"
+            onPress={() => router.push({ pathname: '/onboarding', params: { replay: '1' } })}
+            last
+          />
         </View>
 
         <Text style={styles.sectionTitle}>Your data</Text>

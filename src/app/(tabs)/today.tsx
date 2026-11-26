@@ -7,12 +7,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import logo from '../../../assets/images/beattie-logo.png';
 
 import { colors } from '@/constants/colors';
-import { SLOT_LABELS } from '@/data/foods';
+import { mealTitle } from '@/data/foods';
 import { getCurrentUser, type User } from '@/storage/auth';
 import { listEntries } from '@/storage/db';
 import type { Entry } from '@/storage/types';
 import { nudgesOn, rescheduleNudges } from '@/notifications/nudges';
-import { LONG_GAP_MS, mealNameForTime, nextWindow, windowsForDay, type EatWindow } from '@/utils/rhythm';
+import { useWindowTimes } from '@/hooks/useWindowTimes';
+import { LONG_GAP_MS, nextWindow, windowsForDay, type EatWindow } from '@/utils/rhythm';
 import {
   formatDuration,
   formatLongDate,
@@ -29,6 +30,7 @@ export default function TodayScreen() {
   const [meals, setMeals] = useState<Entry[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [nudging, setNudging] = useState(false);
+  const [times] = useWindowTimes();
 
   // Reload whenever the tab comes back into view (e.g. after logging a meal).
   useFocusEffect(
@@ -48,7 +50,7 @@ export default function TodayScreen() {
   );
 
   const lastMeal = meals[0] ?? null; // listEntries is newest first
-  const upcoming = nextWindow(windowsForDay(meals, now));
+  const upcoming = nextWindow(windowsForDay(meals, now, times));
   const name = user?.displayName;
 
   return (
@@ -110,7 +112,11 @@ export default function TodayScreen() {
         {/* Today's meals */}
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Today</Text>
-          <Pressable onPress={() => router.push('/log')} hitSlop={8} accessibilityRole="button">
+          <Pressable
+            onPress={() => (meals.length ? router.push({ pathname: '/history', params: { type: 'meal' } }) : router.push('/log'))}
+            hitSlop={8}
+            accessibilityRole="button"
+          >
             <Text style={styles.sectionLink}>{meals.length ? 'See all' : 'Log a meal'}</Text>
           </Pressable>
         </View>
@@ -202,18 +208,25 @@ function MealCard({ meal }: { meal: Entry }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.mealTop}>
+      <Pressable
+        onPress={() => router.push({ pathname: '/entry/[id]', params: { id: meal.id } })}
+        accessibilityRole="button"
+        accessibilityHint="Edit or delete this meal"
+        style={styles.mealTop}
+      >
         <View style={styles.mealInfo}>
           <Text style={styles.mealMeta}>
-            {meal.mealSlot ? SLOT_LABELS[meal.mealSlot] : mealNameForTime(meal.occurredAt)} ·{' '}
+            {mealTitle(meal)} ·{' '}
             {formatTime(meal.occurredAt)}
           </Text>
           <Text style={styles.mealName}>{meal.note || 'Meal'}</Text>
         </View>
         {meal.fullnessAfter !== null ? (
           <Text style={styles.fullnessPill}>Fullness {meal.fullnessAfter}</Text>
-        ) : null}
-      </View>
+        ) : (
+          <Ionicons name="create-outline" size={18} color={colors.textMuted} accessibilityLabel="Edit" />
+        )}
+      </Pressable>
 
       {before.length || after.length ? (
         <View style={styles.chips}>

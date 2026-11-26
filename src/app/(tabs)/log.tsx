@@ -19,6 +19,7 @@ import { TagChip } from '@/components/meal/TagChip';
 import { colors } from '@/constants/colors';
 import { searchFoods, SLOT_LABELS, slotForTime, stayingPower, type Food } from '@/data/foods';
 import { rescheduleNudges } from '@/notifications/nudges';
+import { getWindowTimes } from '@/storage/windows';
 import { createEntry } from '@/storage/db';
 import type { MealFood, MealSlot, NutritionTag } from '@/storage/types';
 
@@ -29,6 +30,8 @@ export default function LogMealScreen() {
   const [slot, setSlot] = useState<MealSlot>(() => slotForTime());
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<MealFood[]>([]);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherFood, setOtherFood] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +39,10 @@ export default function LogMealScreen() {
   useFocusEffect(
     useCallback(() => {
       setSlot(slotForTime());
+      getWindowTimes().then(() => setSlot(slotForTime())); // match the person's own window times
       setQuery('');
+      setOtherOpen(false);
+      setOtherFood('');
       setSelected([]);
       setError(null);
       setSaving(false);
@@ -67,6 +73,16 @@ export default function LogMealScreen() {
     const id = `custom:${trimmed.toLowerCase()}`;
     if (!isSelected(id)) setSelected((list) => [...list, { id, name: trimmed, tags: [] }]);
     setQuery('');
+  }
+
+  // "Other" at the bottom of the list: type a food that isn't listed.
+  function addOtherFood() {
+    const name = otherFood.trim();
+    if (!name) return;
+    const id = `custom:${name.toLowerCase()}`;
+    if (!isSelected(id)) setSelected((list) => [...list, { id, name, tags: [] }]);
+    setOtherFood('');
+    setOtherOpen(false);
   }
 
   function removeFood(id: string) {
@@ -216,6 +232,55 @@ export default function LogMealScreen() {
                 </View>
               </Pressable>
             ) : null}
+
+            {!trimmed ? (
+              <View style={[results.length > 0 && styles.foodRowDivider]}>
+                <Pressable
+                  onPress={() => setOtherOpen((o) => !o)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Other. Add a food that isn’t on the list"
+                  accessibilityState={{ expanded: otherOpen }}
+                  style={styles.foodRow}
+                >
+                  <View style={styles.foodInfo}>
+                    <Text style={styles.foodName}>Other</Text>
+                    <Text style={styles.serving}>Not on the list? Type what you ate.</Text>
+                  </View>
+                  <View style={[styles.toggle, otherOpen && styles.toggleOn]}>
+                    <Ionicons
+                      name={otherOpen ? 'chevron-up' : 'create-outline'}
+                      size={18}
+                      color={otherOpen ? colors.surface : colors.textPrimary}
+                    />
+                  </View>
+                </Pressable>
+                {otherOpen ? (
+                  <View style={styles.otherRow}>
+                    <TextInput
+                      value={otherFood}
+                      onChangeText={setOtherFood}
+                      placeholder="e.g. Mom’s dal and rice"
+                      placeholderTextColor={colors.textMuted}
+                      maxLength={40}
+                      autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={addOtherFood}
+                      style={styles.otherInput}
+                      accessibilityLabel="Food that isn’t on the list"
+                    />
+                    <Pressable
+                      onPress={addOtherFood}
+                      disabled={!otherFood.trim()}
+                      accessibilityRole="button"
+                      accessibilityLabel="Add this food"
+                      style={[styles.otherAdd, !otherFood.trim() && styles.otherAddOff]}
+                    >
+                      <Text style={styles.otherAddText}>Add</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </View>
 
           {/* Calories hidden */}
@@ -328,6 +393,22 @@ const styles = StyleSheet.create({
   },
   selectedChipText: { fontSize: 13, fontWeight: '600', color: colors.greenDark },
 
+  otherRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 14 },
+  otherInput: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1.5,
+    borderColor: colors.borderControl,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.textPrimary,
+    backgroundColor: colors.background,
+  },
+  otherAdd: { backgroundColor: colors.green, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11 },
+  otherAddOff: { opacity: 0.4 },
+  otherAddText: { fontSize: 15, fontWeight: '700', color: colors.surface },
   listCard: {
     backgroundColor: colors.surface,
     borderColor: colors.border,

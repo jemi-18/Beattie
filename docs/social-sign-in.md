@@ -125,6 +125,14 @@ You only need a new build when native settings or keys change. Code changes relo
 - If a Beattie account with that email exists on the phone, it's linked; otherwise a new
   account is created (with no password). See `signInWithIdentity()` in `src/storage/auth.ts`.
 - Log out also signs out of Google/Facebook, so the account picker shows next time.
+- Saved on the phone for these accounts:
+  - email and first name, from Google/Facebook
+  - sign-up method (`google` or `facebook`)
+  - join date and last login
+  - the provider's account ID, in `user_identities`
+
+  No Google/Facebook password or token is stored.
+- Settings shows how the account signs in, e.g. "Signs in with Google".
 
 ## Troubleshooting
 

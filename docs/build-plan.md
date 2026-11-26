@@ -12,7 +12,9 @@ Built one section at a time. Each section is its own branch and pull request.
 | 5 | Rhythm + nudges | Time since eating ring, eating windows, nudge settings, phone notifications | Done |
 | 6 | Wins | Streak, levels, points, badges, spend points | Done |
 | 7 | Calm sounds (extra, not in mockup) | Calm sounds screen, card on Urge tab, sound chips on the urge timer | Done |
-| 8 | Settings + Get support (extra) | Settings screen (profile, export, delete logs, log out, delete account), Get support screen, trusted contact | **Done** |
+| 8 | Settings + Get support (extra) | Settings screen (profile, export, delete logs, log out, delete account), Get support screen, trusted contact | Done |
+| 9 | Separate accounts on one phone | Each account's logs, points, nudges and trusted contact are kept apart; profile details saved at sign-up | Done |
+| 10 | Your own windows, edit/delete, intro | Custom eating-window times, History + edit/delete one meal or urge, 3-screen onboarding | **Done** |
 
 ## Decisions made in Section 2 (change if the team disagrees)
 
@@ -102,6 +104,61 @@ Built one section at a time. Each section is its own branch and pull request.
 - Delete all logs erases meals, check-ins, urges and points spent. The account stays.
 - Delete account erases everything: logs, points, nudge settings and the trusted contact. It also cancels any scheduled nudges and signs out of Google or Facebook.
 - Both delete buttons ask "Keep it / Yes, delete" right below the button first. We didn't use a pop-up because pop-ups don't work in the web preview.
+
+## Decisions made in Section 9 (accounts and user data)
+
+- Storage stays **local-only**, with no cloud backend. The team chose this for privacy and offline use.
+- **What we save at registration** (in `beattie-auth.db`):
+  - id, email, first name (optional)
+  - how they signed up (`email`, `google` or `facebook`)
+  - when they joined and when they last logged in
+  - for email accounts, a PBKDF2 password hash and salt, never the password itself
+- Google and Facebook logins are linked in `user_identities`.
+- **Each person's data is kept separate.**
+  - Every log now has a `user_id` (entries migration 6), and every read, update and delete only touches the signed-in person's rows.
+  - Points spent, nudge settings and the trusted contact are saved per account, under keys like `beattie.rewards.v1:<user id>`.
+- **Upgrading from an older version:** logs and settings saved before this change are claimed by the first person to log in, so nobody loses data.
+- Log out also cancels that person's scheduled reminders.
+- **Settings** shows how the account signs in, e.g. "Signs in with Email and Google".
+- **Remember my email**:
+  - The login screen fills in the last email used on this phone, with the hint "Filled in from your last visit."
+  - Only the email is kept, never the password.
+  - It's on by default, and unticking it before logging in forgets the email.
+  - It's also saved right after sign-up, and cleared when that account is deleted.
+- **Sign in with Apple:** skipped for now, because it needs a paid Apple Developer account. The database already allows `apple`, so it can be added later.
+
+## Decisions made in Section 10
+
+**Custom eating windows** (Rhythm → "Edit times"):
+
+- The − / + buttons move a window by 15 minutes. We didn't use a native clock picker because that needs a new build; this way it works in Expo Go and on web.
+- Breakfast, lunch and dinner are always on, and the afternoon snack can be turned off.
+- Times must be between 5 am and 11 pm, at least an hour apart, and in order.
+- Saved per account under `beattie.windows.v1:<user id>`.
+- Today's next-window card, the Rhythm list, the meal type picked on Log, the window reminders and the "On rhythm" badge all follow these times.
+
+**Edit or delete one meal or urge:**
+
+- **History** (`/history`) lists every meal and urge by day, with All / Meals / Urges tabs. Open it from Settings, from "See all" on Today, or from "Your urges" on the Urge tab.
+- Tapping a meal on Today or a row in History opens the edit screen (`/entry/[id]`).
+  - For a meal you can change the time, meal type, foods, hunger, feelings before and after, and how you ate.
+  - For an urge you can change the time, feelings, strength, what you tried and how it went.
+- A meal needs at least one food, and a time can't be in the future.
+- Delete asks "Keep it / Yes, delete" first. It also cancels any reminder linked to that log.
+- Points and badges are worked out from the logs, so they update on their own.
+
+**"Other" food** (Log a meal):
+
+- The last row of the food list, below the suggestions, is **Other: "Not on the list? Type what you ate."**
+- Tapping it opens a box with an **Add** button (up to 40 characters). The food is added like any other, with no nutrition tags.
+- The meal types stay Breakfast / Lunch / Dinner / Snack.
+- An earlier version had an "Other" meal-type tab, which the team replaced with this. The `meal_label` column (entries migration 7) stays so old data still loads, but the app no longer sets it.
+
+**Onboarding:**
+
+- Three intro screens on the first open of the app on a phone: "A calmer way to eat", "No calories. No judgment.", "Private, and here for you".
+- There's Skip, Back and Next, then "Get started" goes to Welcome.
+- It's shown once per phone (`beattie.onboarded.v1`). Settings → "See the intro again" replays it.
 
 ## Ideas for after the mockup
 

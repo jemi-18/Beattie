@@ -4,15 +4,22 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { getCurrentUser } from '@/storage/auth';
+import { hasSeenOnboarding } from '@/storage/onboarding';
 
-// Opens Home if someone is already signed in on this device, otherwise Welcome.
+// First open on this phone: the intro. Then Home if someone is signed in, otherwise Welcome.
 export default function Index() {
-  const [target, setTarget] = useState<'/today' | '/welcome' | null>(null);
+  const [target, setTarget] = useState<'/today' | '/welcome' | '/onboarding' | null>(null);
 
   useEffect(() => {
-    getCurrentUser()
-      .then((user) => setTarget(user ? '/today' : '/welcome'))
-      .catch(() => setTarget('/welcome'));
+    (async () => {
+      try {
+        if (!(await hasSeenOnboarding())) return setTarget('/onboarding');
+        const user = await getCurrentUser();
+        setTarget(user ? '/today' : '/welcome');
+      } catch {
+        setTarget('/welcome');
+      }
+    })();
   }, []);
 
   if (!target) {

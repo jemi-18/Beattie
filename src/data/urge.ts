@@ -1,6 +1,6 @@
 // Options and weekly summary for the Urge screens.
 import { colors } from '@/constants/colors';
-import type { Entry } from '@/storage/types';
+import type { Entry, Helped, UrgeOutcome } from '@/storage/types';
 
 export const URGE_FEELINGS: { value: string; label: string; hint: string; dot: string }[] = [
   { value: 'stressed', label: 'Stressed', hint: 'pressure, deadlines', dot: colors.terracotta },
@@ -45,6 +45,22 @@ export const HELP_OPTIONS: { value: HelpOption; label: string; timerTitle: strin
 ];
 
 export const TIMER_MS = 10 * 60 * 1000;
+
+// How an urge went, asked at the end of the timer (and editable later).
+export type UrgeResult = 'passed' | 'eased' | 'ate';
+export const URGE_RESULTS: { value: UrgeResult; label: string; outcome: UrgeOutcome | null; helped: Helped | null }[] = [
+  { value: 'passed', label: 'The urge passed', outcome: 'resisted', helped: 'yes' },
+  { value: 'eased', label: 'It eased a little', outcome: null, helped: 'somewhat' },
+  { value: 'ate', label: 'I ate, and that’s okay', outcome: 'acted', helped: null },
+];
+
+// The saved outcome/helped pair back to one of the three answers (or null if not answered).
+export function resultFor(e: Pick<Entry, 'outcome' | 'copingHelped'>): UrgeResult | null {
+  if (e.outcome === 'resisted') return 'passed';
+  if (e.outcome === 'acted') return 'ate';
+  if (e.copingHelped === 'somewhat') return 'eased';
+  return null;
+}
 
 export function feelingLabel(value: string): string {
   return URGE_FEELINGS.find((f) => f.value === value)?.label ?? value;

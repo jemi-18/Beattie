@@ -15,7 +15,7 @@ import {
 } from '@/components/checkin/CheckInParts';
 import { colors } from '@/constants/colors';
 import { capitalize, FEELINGS_BEFORE, HUNGER_LABELS, HUNGER_SOURCES } from '@/data/checkin';
-import { SLOT_LABELS } from '@/data/foods';
+import { mealTitle } from '@/data/foods';
 import { rescheduleNudges, scheduleAfterMealCheckIn } from '@/notifications/nudges';
 import { updateEntry } from '@/storage/db';
 import type { HungerSource } from '@/storage/types';
@@ -38,7 +38,7 @@ export default function BeforeCheckIn() {
     setError(null);
     try {
       const meal = await updateEntry(id, { hungerBefore: hunger, emotions: feelings, hungerSource: source });
-      scheduleAfterMealCheckIn(id, meal?.mealSlot ? SLOT_LABELS[meal.mealSlot] : 'your meal');
+      scheduleAfterMealCheckIn(id, meal ? mealTitle(meal) : 'your meal');
       rescheduleNudges();
       router.replace('/today');
     } catch {

@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
+import { useWindowTimes } from '@/hooks/useWindowTimes';
 import { colors } from '@/constants/colors';
 import { badgesFor, levelFor, pointsFor, REWARDS, streakDays, weekDots, type Badge } from '@/data/wins';
 import { listEntries } from '@/storage/db';
@@ -20,6 +21,7 @@ export default function WinsScreen() {
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useWindowTimes(); // the 'On rhythm' badge uses the person's own window times
 
   useFocusEffect(
     useCallback(() => {

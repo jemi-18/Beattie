@@ -1,6 +1,7 @@
 // Eating rhythm: today's eating windows and the learned gap between meals.
 // Shared by Today, Rhythm and the nudge notifications so they always agree.
 import type { Entry, MealSlot } from '@/storage/types';
+import { currentWindowTimes, SLOT_ORDER, type WindowTimes } from '@/utils/windowTimes';
 
 export const DEFAULT_GAP_MS = 3.5 * 60 * 60 * 1000;
 export const WINDOW_LENGTH_MS = 45 * 60 * 1000;
@@ -8,22 +9,37 @@ export const LONG_GAP_MS = 4 * 60 * 60 * 1000;
 
 export type MealName = 'Breakfast' | 'Lunch' | 'Snack' | 'Dinner';
 
-// Default windows (local time). Section 5 keeps these fixed; a later version
-// could shift them to match each person's logs.
-const WINDOW_STARTS: { slot: MealSlot; name: MealName; hour: number; minute: number }[] = [
-  { slot: 'breakfast', name: 'Breakfast', hour: 8, minute: 30 },
-  { slot: 'lunch', name: 'Lunch', hour: 12, minute: 30 },
-  { slot: 'snack', name: 'Snack', hour: 15, minute: 30 },
-  { slot: 'dinner', name: 'Dinner', hour: 19, minute: 0 },
-];
+const SLOT_NAMES: Record<MealSlot, MealName> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  snack: 'Snack',
+  dinner: 'Dinner',
+};
 
-export function mealNameForTime(ms: number): MealName {
+// Each person sets their own window times on the Rhythm screen (src/utils/windowTimes.ts).
+function activeWindows(times: WindowTimes) {
+  return SLOT_ORDER.filter((slot) => times[slot].on).map((slot) => ({
+    slot,
+    name: SLOT_NAMES[slot],
+    hour: Math.floor(times[slot].minutes / 60),
+    minute: times[slot].minutes % 60,
+    minutes: times[slot].minutes,
+  }));
+}
+
+// Which meal a time most likely belongs to: the switch-over is halfway between two windows.
+export function slotForTime(ms: number = Date.now(), times: WindowTimes = currentWindowTimes()): MealSlot {
   const d = new Date(ms);
   const minutes = d.getHours() * 60 + d.getMinutes();
-  if (minutes < 10 * 60 + 30) return 'Breakfast';
-  if (minutes < 15 * 60) return 'Lunch';
-  if (minutes < 17 * 60 + 30) return 'Snack';
-  return 'Dinner';
+  const list = activeWindows(times);
+  for (let i = 0; i < list.length - 1; i++) {
+    if (minutes < (list[i].minutes + list[i + 1].minutes) / 2) return list[i].slot;
+  }
+  return list[list.length - 1].slot;
+}
+
+export function mealNameForTime(ms: number, times: WindowTimes = currentWindowTimes()): MealName {
+  return SLOT_NAMES[slotForTime(ms, times)];
 }
 
 export type WindowStatus = 'eaten' | 'open' | 'up_next' | 'planned' | 'passed';
@@ -37,12 +53,16 @@ export interface EatWindow {
   eatenAt: number | null;
 }
 
-// Today's four windows, marked against the meals logged today.
-export function windowsForDay(mealsToday: Entry[], now = Date.now()): EatWindow[] {
+// Today's windows (three or four), marked against the meals logged today.
+export function windowsForDay(
+  mealsToday: Entry[],
+  now = Date.now(),
+  times: WindowTimes = currentWindowTimes()
+): EatWindow[] {
   const base = new Date(now);
   let nextFound = false;
 
-  return WINDOW_STARTS.map((w) => {
+  return activeWindows(times).map((w) => {
     const startDate = new Date(base);
     startDate.setHours(w.hour, w.minute, 0, 0);
     const start = startDate.getTime();

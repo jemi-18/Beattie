@@ -45,3 +45,12 @@ export function startOfDay(date = new Date()): number {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
+
+// "Today", "Yesterday" or "Tue, Nov 24" for list headings.
+export function dayLabel(ms: number, now = Date.now()): string {
+  const day = startOfDay(new Date(ms));
+  const today = startOfDay(new Date(now));
+  if (day === today) return 'Today';
+  if (today - day <= 26 * 3600_000 && today - day > 0) return 'Yesterday';
+  return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}

@@ -148,6 +148,22 @@ export default function UrgeScreen() {
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
         </Pressable>
 
+        <Pressable
+          onPress={() => router.push({ pathname: '/history', params: { type: 'urge' } })}
+          accessibilityRole="button"
+          accessibilityLabel="Your urges. See, edit or delete past urges"
+          style={styles.calmCard}
+        >
+          <View style={[styles.calmIcon, { backgroundColor: colors.peach }]}>
+            <Ionicons name="time-outline" size={22} color={colors.terracottaDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.calmTitle}>Your urges</Text>
+            <Text style={styles.muted}>See, edit or delete past urges</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        </Pressable>
+
         <Pressable onPress={() => router.push('/support')} accessibilityRole="button" hitSlop={8} style={styles.supportLink}>
           <Ionicons name="heart-circle-outline" size={18} color={colors.terracotta} />
           <Text style={styles.supportText}>Feeling overwhelmed? Get support</Text>

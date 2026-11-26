@@ -1,5 +1,6 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AuthScreen } from '@/components/auth/AuthScreen';
@@ -8,6 +9,7 @@ import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { TextField } from '@/components/auth/TextField';
 import { colors } from '@/constants/colors';
 import { AuthError, logIn } from '@/storage/auth';
+import { getRememberedEmail, rememberEmail } from '@/storage/rememberEmail';
 import { validateEmail, validateLoginPassword } from '@/utils/validation';
 
 interface LoginErrors {
@@ -27,6 +29,21 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<LoginErrors>({});
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loading, setLoading] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [emailWasFilled, setEmailWasFilled] = useState(false);
+
+  // Fill in the email used last time on this phone.
+  useEffect(() => {
+    let active = true;
+    getRememberedEmail().then((saved) => {
+      if (!active || !saved) return;
+      setEmail((current) => current || saved);
+      setEmailWasFilled(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleLogin() {
     if (loading) return;
@@ -41,6 +58,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await logIn(email, password);
+      await rememberEmail(remember ? email : null);
       router.replace('/today');
     } catch (err) {
       const message =
@@ -81,6 +99,7 @@ export default function LoginScreen() {
         returnKeyType="next"
         editable={!loading}
         error={errors.email}
+        hint={emailWasFilled ? 'Filled in from your last visit.' : undefined}
       />
 
       <TextField
@@ -101,7 +120,21 @@ export default function LoginScreen() {
         error={errors.password}
       />
 
-      <View style={styles.forgotRow}>
+      <View style={styles.optionsRow}>
+        <Pressable
+          onPress={() => setRemember((r) => !r)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: remember }}
+          hitSlop={8}
+          style={styles.rememberRow}
+        >
+          <Ionicons
+            name={remember ? 'checkbox' : 'square-outline'}
+            size={22}
+            color={remember ? colors.green : colors.textMuted}
+          />
+          <Text style={styles.rememberText}>Remember my email</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           hitSlop={8}
@@ -125,10 +158,15 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  forgotRow: {
-    alignItems: 'flex-end',
+  optionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
     marginTop: -6,
   },
+  rememberRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  rememberText: { fontSize: 14, color: colors.textPrimary },
   forgot: {
     fontSize: 14,
     fontWeight: '600',

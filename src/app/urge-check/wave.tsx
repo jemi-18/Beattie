@@ -10,19 +10,14 @@ import { useCalmPlayer } from '@/components/calm/useCalmPlayer';
 import { TrustedContactCard } from '@/components/settings/TrustedContactCard';
 import { DarkButton } from '@/components/checkin/CheckInParts';
 import { colors } from '@/constants/colors';
-import { HELP_OPTIONS, TIMER_MS, type HelpOption } from '@/data/urge';
+import { HELP_OPTIONS, TIMER_MS, URGE_RESULTS, type HelpOption, type UrgeResult } from '@/data/urge';
 import { cancelUrgeTimerDone, scheduleUrgeTimerDone } from '@/notifications/nudges';
 import { updateEntry } from '@/storage/db';
-import type { Helped, UrgeOutcome } from '@/storage/types';
 
 const BREATH_MS = 4000; // 4 s in, 4 s out
 
-type Result = 'passed' | 'eased' | 'ate';
-const RESULTS: { value: Result; label: string; outcome: UrgeOutcome | null; helped: Helped | null }[] = [
-  { value: 'passed', label: 'The urge passed', outcome: 'resisted', helped: 'yes' },
-  { value: 'eased', label: 'It eased a little', outcome: null, helped: 'somewhat' },
-  { value: 'ate', label: 'I ate, and that’s okay', outcome: 'acted', helped: null },
-];
+type Result = UrgeResult;
+const RESULTS = URGE_RESULTS;
 
 function mmss(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));

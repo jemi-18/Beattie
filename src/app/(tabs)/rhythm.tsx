@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
+import { WindowTimesEditor } from '@/components/rhythm/WindowTimesEditor';
 import { colors } from '@/constants/colors';
 import {
   cancelAllNudges,
@@ -13,9 +14,11 @@ import {
   rescheduleNudges,
   sendTestNudge,
 } from '@/notifications/nudges';
+import { useWindowTimes } from '@/hooks/useWindowTimes';
 import { listEntries } from '@/storage/db';
 import { DEFAULT_NUDGES, getNudgeSettings, saveNudgeSettings, type NudgeSettings } from '@/storage/settings';
 import type { Entry } from '@/storage/types';
+import { saveWindowTimes } from '@/storage/windows';
 import {
   DEFAULT_GAP_MS,
   gapRangeLabel,
@@ -55,6 +58,8 @@ export default function RhythmScreen() {
   const [settings, setSettings] = useState<NudgeSettings>(DEFAULT_NUDGES);
   const [allowed, setAllowed] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
+  const [times, setTimes] = useWindowTimes();
+  const [editing, setEditing] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,6 +67,7 @@ export default function RhythmScreen() {
       const t = Date.now();
       setNow(t);
       setNotice(null);
+      setEditing(false);
       listEntries({ type: 'meal', from: t - TWO_WEEKS_MS }).then((meals) => {
         if (!active) return;
         const g = learnedGapMs(meals);
@@ -80,7 +86,7 @@ export default function RhythmScreen() {
     }, [])
   );
 
-  const windows = windowsForDay(today, now);
+  const windows = windowsForDay(today, now, times);
   const next = nextWindow(windows);
   const status = ringStatus(lastAteAt, gap, now);
   const since = lastAteAt ? now - lastAteAt : 0;
@@ -149,9 +155,39 @@ export default function RhythmScreen() {
 
         {/* Today's windows */}
         <View style={styles.card}>
-          {windows.map((w, i) => (
-            <WindowRow key={w.slot} window={w} divider={i > 0} />
-          ))}
+          <View style={styles.windowsHeader}>
+            <Text style={styles.cardTitle}>{editing ? 'Your eating windows' : 'Today’s windows'}</Text>
+            {!editing ? (
+              <Pressable
+                onPress={() => {
+                  setNotice(null);
+                  setEditing(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Edit window times"
+                hitSlop={8}
+                style={styles.editLink}
+              >
+                <Ionicons name="time-outline" size={16} color={colors.green} />
+                <Text style={styles.editText}>Edit times</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {editing ? (
+            <WindowTimesEditor
+              initial={times}
+              onCancel={() => setEditing(false)}
+              onSave={async (next) => {
+                await saveWindowTimes(next);
+                setTimes(next);
+                setEditing(false);
+                setNotice('Saved. Your windows and reminders now follow these times.');
+                await rescheduleNudges();
+              }}
+            />
+          ) : (
+            windows.map((w, i) => <WindowRow key={w.slot} window={w} divider={i > 0} />)
+          )}
         </View>
 
         {/* Nudges */}
@@ -280,6 +316,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
+  windowsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  editLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  editText: { fontSize: 14, fontWeight: '600', color: colors.green },
   windowRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   windowTime: { width: 68, fontSize: 13, color: colors.textMuted },
   windowDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.borderControl },

@@ -8,6 +8,7 @@ import { PrimaryButton } from '@/components/auth/PrimaryButton';
 import { TextField } from '@/components/auth/TextField';
 import { colors } from '@/constants/colors';
 import { AuthError, signUp } from '@/storage/auth';
+import { rememberEmail } from '@/storage/rememberEmail';
 import {
   MIN_PASSWORD_LENGTH,
   validateEmail,
@@ -51,6 +52,7 @@ export default function SignUpScreen() {
     setLoading(true);
     try {
       await signUp({ email, password, displayName: name });
+      await rememberEmail(email); // ready on the login screen next time
       router.replace('/today');
     } catch (err) {
       if (err instanceof AuthError && err.code === 'email_taken') {

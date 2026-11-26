@@ -12,6 +12,7 @@ import type {
   NewEntry,
   UrgeOutcome,
 } from './types';
+import { requireActiveUserId } from './activeUser';
 
 // ---------- Migrations ----------
 // Append new migrations to the end. Never edit one that has shipped.
@@ -55,6 +56,16 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE entries ADD COLUMN intensity INTEGER CHECK (intensity BETWEEN 1 AND 5);
   `,
+  // 6: each entry belongs to one account (the id from beattie-auth.db).
+  // Older rows have no owner yet; the first person to sign in claims them (see claimOlderEntries).
+  `
+  ALTER TABLE entries ADD COLUMN user_id TEXT;
+  CREATE INDEX idx_entries_user_time ON entries (user_id, occurred_at);
+  `,
+  // 7: "Other" meals: the person's own name for a meal that isn't breakfast, lunch, dinner or snack.
+  `
+  ALTER TABLE entries ADD COLUMN meal_label TEXT;
+  `,
 ];
 
 // ---------- Connection ----------
@@ -83,6 +94,20 @@ async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
   return db;
 }
 
+// ---------- Whose data ----------
+// Every query below is limited to the signed-in account.
+const claimed = new Set<string>();
+
+async function currentUser(db: SQLite.SQLiteDatabase): Promise<string> {
+  const userId = await requireActiveUserId();
+  if (!claimed.has(userId)) {
+    // Entries saved before accounts were separated get an owner the first time someone signs in.
+    await db.runAsync('UPDATE entries SET user_id = ? WHERE user_id IS NULL', userId);
+    claimed.add(userId);
+  }
+  return userId;
+}
+
 // ---------- Row mapping ----------
 interface EntryRow {
   id: string;
@@ -98,6 +123,7 @@ interface EntryRow {
   fullness_after: number | null;
   note: string | null;
   meal_slot: MealSlot | null;
+  meal_label: string | null;
   foods: string;
   feelings_after: string;
   hunger_source: HungerSource | null;
@@ -130,6 +156,7 @@ function fromRow(r: EntryRow): Entry {
     fullnessAfter: r.fullness_after,
     note: r.note,
     mealSlot: r.meal_slot,
+    mealLabel: r.meal_label ?? null,
     foods: parseJsonArray<MealFood>(r.foods),
     feelingsAfter: parseJsonArray<string>(r.feelings_after),
     hungerSource: r.hunger_source,
@@ -145,10 +172,10 @@ function checkUrgeFields(e: Pick<Entry, 'type' | 'intensity'>) {
 }
 
 function checkMealFields(
-  e: Pick<Entry, 'type' | 'mealSlot' | 'foods' | 'feelingsAfter' | 'hungerSource' | 'eatingStyle'>
+  e: Pick<Entry, 'type' | 'mealSlot' | 'mealLabel' | 'foods' | 'feelingsAfter' | 'hungerSource' | 'eatingStyle'>
 ) {
   const hasMealData =
-    e.mealSlot || e.foods.length || e.feelingsAfter.length || e.hungerSource || e.eatingStyle.length;
+    e.mealSlot || e.mealLabel || e.foods.length || e.feelingsAfter.length || e.hungerSource || e.eatingStyle.length;
   if (e.type !== 'meal' && hasMealData) {
     throw new Error('Meal fields can only be set on meal entries');
   }
@@ -161,6 +188,7 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
   }
 
   const db = await getDb();
+  const userId = await currentUser(db);
   const now = Date.now();
   const entry: Entry = {
     id: Crypto.randomUUID(),
@@ -176,6 +204,7 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     fullnessAfter: input.fullnessAfter ?? null,
     note: input.note ?? null,
     mealSlot: input.mealSlot ?? null,
+    mealLabel: input.mealLabel?.trim() || null,
     foods: input.foods ?? [],
     feelingsAfter: input.feelingsAfter ?? [],
     hungerSource: input.hungerSource ?? null,
@@ -189,8 +218,8 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     `INSERT INTO entries
       (id, type, occurred_at, created_at, emotions, situation,
        coping_used, coping_helped, outcome, hunger_before, fullness_after, note,
-       meal_slot, foods, feelings_after, hunger_source, eating_style, intensity)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       meal_slot, foods, feelings_after, hunger_source, eating_style, intensity, user_id, meal_label)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     entry.id,
     entry.type,
     entry.occurredAt,
@@ -208,24 +237,28 @@ export async function createEntry(input: NewEntry): Promise<Entry> {
     JSON.stringify(entry.feelingsAfter),
     entry.hungerSource,
     JSON.stringify(entry.eatingStyle),
-    entry.intensity
+    entry.intensity,
+    userId,
+    entry.mealLabel
   );
   return entry;
 }
 
 export async function getEntry(id: string): Promise<Entry | null> {
   const db = await getDb();
+  const userId = await currentUser(db);
   const row = await db.getFirstAsync<EntryRow>(
-    'SELECT * FROM entries WHERE id = ?',
-    id
+    'SELECT * FROM entries WHERE id = ? AND user_id = ?',
+    id,
+    userId
   );
   return row ? fromRow(row) : null;
 }
 
 export async function listEntries(opts: ListOptions = {}): Promise<Entry[]> {
   const db = await getDb();
-  const where: string[] = [];
-  const params: (string | number)[] = [];
+  const where: string[] = ['user_id = ?'];
+  const params: (string | number)[] = [await currentUser(db)];
 
   if (opts.from !== undefined) {
     where.push('occurred_at >= ?');
@@ -240,8 +273,7 @@ export async function listEntries(opts: ListOptions = {}): Promise<Entry[]> {
     params.push(opts.type);
   }
 
-  let sql = 'SELECT * FROM entries';
-  if (where.length) sql += ' WHERE ' + where.join(' AND ');
+  let sql = 'SELECT * FROM entries WHERE ' + where.join(' AND ');
   sql += ' ORDER BY occurred_at DESC';
   if (opts.limit) {
     sql += ' LIMIT ?';
@@ -267,13 +299,14 @@ export async function updateEntry(
   checkUrgeFields(next);
 
   const db = await getDb();
+  const userId = await currentUser(db);
   await db.runAsync(
     `UPDATE entries SET
        type = ?, occurred_at = ?, emotions = ?, situation = ?,
        coping_used = ?, coping_helped = ?, outcome = ?, hunger_before = ?,
        fullness_after = ?, note = ?, meal_slot = ?, foods = ?,
-       feelings_after = ?, hunger_source = ?, eating_style = ?, intensity = ?
-     WHERE id = ?`,
+       feelings_after = ?, hunger_source = ?, eating_style = ?, intensity = ?, meal_label = ?
+     WHERE id = ? AND user_id = ?`,
     next.type,
     next.occurredAt,
     JSON.stringify(next.emotions),
@@ -290,20 +323,22 @@ export async function updateEntry(
     next.hungerSource,
     JSON.stringify(next.eatingStyle),
     next.intensity,
-    id
+    next.mealLabel?.trim() || null,
+    id,
+    userId
   );
   return next;
 }
 
 export async function deleteEntry(id: string): Promise<void> {
   const db = await getDb();
-  await db.runAsync('DELETE FROM entries WHERE id = ?', id);
+  await db.runAsync('DELETE FROM entries WHERE id = ? AND user_id = ?', id, await currentUser(db));
 }
 
-// Users should always be able to erase their data.
+// Users should always be able to erase their data (only their own, if others share the phone).
 export async function deleteAllData(): Promise<void> {
   const db = await getDb();
-  await db.runAsync('DELETE FROM entries');
+  await db.runAsync('DELETE FROM entries WHERE user_id = ?', await currentUser(db));
 }
 
 // Users should always be able to take their data with them.

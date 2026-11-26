@@ -1,5 +1,7 @@
-// Nudge settings, kept on the phone with expo-sqlite's key-value store.
+// Nudge settings, kept on the phone with expo-sqlite's key-value store, one set per account.
 import Storage from 'expo-sqlite/kv-store';
+
+import { scopedKey } from './activeUser';
 
 export interface NudgeSettings {
   windowReminders: boolean; // 10 min before each eating window
@@ -19,7 +21,9 @@ export const NUDGES_KEY = 'beattie.nudges.v1';
 
 export async function getNudgeSettings(): Promise<NudgeSettings> {
   try {
-    const raw = await Storage.getItem(NUDGES_KEY);
+    const key = await scopedKey(NUDGES_KEY);
+    if (!key) return DEFAULT_NUDGES;
+    const raw = await Storage.getItem(key);
     return raw ? { ...DEFAULT_NUDGES, ...JSON.parse(raw) } : DEFAULT_NUDGES;
   } catch {
     return DEFAULT_NUDGES;
@@ -27,7 +31,9 @@ export async function getNudgeSettings(): Promise<NudgeSettings> {
 }
 
 export async function saveNudgeSettings(settings: NudgeSettings): Promise<void> {
-  await Storage.setItem(NUDGES_KEY, JSON.stringify(settings));
+  const key = await scopedKey(NUDGES_KEY);
+  if (!key) throw new Error('Please log in first.');
+  await Storage.setItem(key, JSON.stringify(settings));
 }
 
 // Quiet hours: 10 pm to 7 am.
