@@ -20,8 +20,15 @@ import { colors } from '@/constants/colors';
 import { searchFoods, SLOT_LABELS, slotForTime, stayingPower, type Food } from '@/data/foods';
 import { rescheduleNudges } from '@/notifications/nudges';
 import { getWindowTimes } from '@/storage/windows';
-import { createEntry } from '@/storage/db';
-import type { MealFood, MealSlot, NutritionTag } from '@/storage/types';
+import { createEntry, listEntries } from '@/storage/db';
+import {
+  addFavourite,
+  favouriteId,
+  getFavourites,
+  removeFavourite,
+  type FavouriteMeal,
+} from '@/storage/favourites';
+import type { Entry, MealFood, MealSlot, NutritionTag } from '@/storage/types';
 
 const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 
@@ -34,6 +41,9 @@ export default function LogMealScreen() {
   const [otherFood, setOtherFood] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recentMeals, setRecentMeals] = useState<Entry[]>([]);
+  const [favourites, setFavourites] = useState<FavouriteMeal[]>([]);
+  const [editingFavs, setEditingFavs] = useState(false);
 
   // Fresh start each time the tab opens.
   useFocusEffect(
@@ -46,8 +56,22 @@ export default function LogMealScreen() {
       setSelected([]);
       setError(null);
       setSaving(false);
+      setEditingFavs(false);
+      // For quick log: recent meals ("same as last time") and saved favourites.
+      listEntries({ type: 'meal', limit: 40 }).then(setRecentMeals).catch(() => setRecentMeals([]));
+      getFavourites().then(setFavourites);
     }, [])
   );
+
+  // The most recent meal of this type that had foods, for "Same as last <meal>".
+  const lastSame = recentMeals.find((m) => m.mealSlot === slot && m.foods.length) ?? null;
+  const selectedId = selected.length ? favouriteId(selected) : '';
+  const isFavourite = favourites.some((f) => f.id === selectedId);
+
+  async function toggleFavourite() {
+    if (!selected.length) return;
+    setFavourites(isFavourite ? await removeFavourite(selectedId) : await addFavourite(selected));
+  }
 
   const results = useMemo(() => searchFoods(query, slot), [query, slot]);
   const trimmed = query.trim();
@@ -144,6 +168,58 @@ export default function LogMealScreen() {
             })}
           </View>
 
+          {/* Quick log */}
+          {lastSame || favourites.length ? (
+            <View style={styles.quickWrap}>
+              <View style={styles.quickTop}>
+                <Text style={styles.label}>Quick log</Text>
+                {favourites.length ? (
+                  <Pressable onPress={() => setEditingFavs((e) => !e)} accessibilityRole="button" hitSlop={8}>
+                    <Text style={styles.quickEdit}>{editingFavs ? 'Done' : 'Edit favourites'}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <View style={styles.quickRow}>
+                {lastSame && !editingFavs ? (
+                  <Pressable
+                    onPress={() => setSelected(lastSame.foods)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Same as last ${SLOT_LABELS[slot].toLowerCase()}: ${lastSame.foods.map((f) => f.name).join(', ')}`}
+                    style={[styles.quickChip, styles.quickSame]}
+                  >
+                    <Ionicons name="repeat" size={14} color={colors.lavenderText} />
+                    <Text style={[styles.quickText, { color: colors.lavenderText }]} numberOfLines={1}>
+                      Same as last {SLOT_LABELS[slot].toLowerCase()}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {favourites.map((fav) => {
+                  const label = fav.foods.map((f) => f.name).join(', ');
+                  return (
+                    <Pressable
+                      key={fav.id}
+                      onPress={async () =>
+                        editingFavs ? setFavourites(await removeFavourite(fav.id)) : setSelected(fav.foods)
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={editingFavs ? `Remove favourite ${label}` : `Favourite: ${label}`}
+                      style={styles.quickChip}
+                    >
+                      <Ionicons
+                        name={editingFavs ? 'close' : 'star'}
+                        size={14}
+                        color={editingFavs ? colors.danger : colors.yellowText}
+                      />
+                      <Text style={styles.quickText} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
           {/* Search */}
           <View style={styles.search}>
             <Ionicons name="search" size={18} color={colors.textMuted} />
@@ -168,7 +244,19 @@ export default function LogMealScreen() {
           {/* What's in this meal */}
           {selected.length ? (
             <View style={styles.selectedWrap}>
-              <Text style={styles.label}>In this meal</Text>
+              <View style={styles.quickTop}>
+                <Text style={styles.label}>In this meal</Text>
+                <Pressable
+                  onPress={toggleFavourite}
+                  accessibilityRole="button"
+                  accessibilityLabel={isFavourite ? 'Remove from favourites' : 'Save as a favourite'}
+                  hitSlop={8}
+                  style={styles.favButton}
+                >
+                  <Ionicons name={isFavourite ? 'star' : 'star-outline'} size={16} color={colors.yellowText} />
+                  <Text style={styles.favText}>{isFavourite ? 'Favourite' : 'Save as favourite'}</Text>
+                </Pressable>
+              </View>
               <View style={styles.selectedRow}>
                 {selected.map((f) => (
                   <Pressable
@@ -381,6 +469,24 @@ const styles = StyleSheet.create({
 
   label: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
   selectedWrap: { gap: 8 },
+  quickWrap: { gap: 8 },
+  quickTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  quickEdit: { fontSize: 13, fontWeight: '600', color: colors.green },
+  quickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    backgroundColor: colors.yellow,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  quickSame: { backgroundColor: colors.lavender },
+  quickText: { fontSize: 13, fontWeight: '600', color: colors.yellowText, flexShrink: 1 },
+  favButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  favText: { fontSize: 13, fontWeight: '600', color: colors.yellowText },
   selectedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   selectedChip: {
     flexDirection: 'row',

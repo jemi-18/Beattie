@@ -11,6 +11,7 @@ import { getCurrentUser, getSignInMethods, logOut, type SignUpMethod, type User 
 import { exportAllData, listEntries } from '@/storage/db';
 import { deleteAllLogs, deleteEverything } from '@/storage/reset';
 import { cancelAllNudges } from '@/notifications/nudges';
+import { resetTheme } from '@/storage/theme';
 import { signOutOfProviders } from '@/storage/socialAuth';
 
 const METHOD_LABELS: Record<SignUpMethod, string> = {
@@ -126,6 +127,7 @@ export default function SettingsScreen() {
     setBusy('logout');
     await signOutOfProviders().catch(() => {});
     await cancelAllNudges().catch(() => {}); // reminders belong to this account
+    resetTheme(); // the next person starts with the original look
     await logOut();
     router.replace('/welcome');
   }
@@ -221,6 +223,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/rhythm')}
           />
           <Row grouped icon="musical-notes-outline" title="Calm sounds" onPress={() => router.push('/calm')} />
+          <Row grouped icon="sparkles-outline" title="Insights" detail="Patterns from your logs" onPress={() => router.push('/insights')} />
           <Row grouped icon="time-outline" title="History" detail="Edit or delete a meal or urge" onPress={() => router.push('/history')} />
           <Row grouped icon="star-outline" title="Your wins" onPress={() => router.push('/wins')} />
           <Row

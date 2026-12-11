@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
 import { Card, ChipSelect, DarkButton, ScaleSelector, toggleIn } from '@/components/checkin/CheckInParts';
+import { NoteField } from '@/components/checkin/NoteField';
 import { colors } from '@/constants/colors';
 import {
   capitalize,
@@ -101,6 +102,7 @@ export default function EntryScreen() {
       void createdAt;
       await updateEntry(entryId, {
         ...rest,
+        situation: draft.situation?.trim() || null,
         // The meal's title on Today is the list of foods, so keep it in step.
         ...(isMeal ? { note: draft.foods.map((f) => f.name).join(', ') } : {}),
         ...(isMeal ? {} : { outcome: chosen?.outcome ?? null, copingHelped: chosen?.helped ?? null }),
@@ -310,6 +312,8 @@ export default function EntryScreen() {
             </Card>
           </>
         )}
+
+        <NoteField value={draft.situation ?? ''} onChange={(t) => set({ situation: t })} />
 
         {error ? <NoticeCard message={error} tone="error" /> : null}
 

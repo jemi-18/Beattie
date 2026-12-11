@@ -49,14 +49,25 @@ function dayKey(ms: number): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-// Days in a row with at least one log, counting back from today
-// (or from yesterday, so the streak isn't "broken" before today's first log).
+// Days with a log, counting back from today. Kind by design: one missed day in a row
+// is a rest day and doesn't break the streak; only two missed days in a row do.
+// Rest days aren't counted, and today doesn't count against you before its first log.
+export const REST_DAYS_ALLOWED = 1;
+
 export function streakDays(entries: Entry[], now = Date.now()): number {
   const days = new Set(entries.map((e) => dayKey(e.occurredAt)));
   let cursor = days.has(dayKey(now)) ? now : now - DAY_MS;
   let count = 0;
-  while (days.has(dayKey(cursor))) {
-    count += 1;
+  let missedInARow = 0;
+  // Look back at most a year, which is plenty for a streak.
+  for (let i = 0; i < 366; i++) {
+    if (days.has(dayKey(cursor))) {
+      count += 1;
+      missedInARow = 0;
+    } else {
+      missedInARow += 1;
+      if (missedInARow > REST_DAYS_ALLOWED) break;
+    }
     cursor -= DAY_MS;
   }
   return count;

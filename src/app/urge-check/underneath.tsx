@@ -5,10 +5,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
+import { NoteField } from '@/components/checkin/NoteField';
 import { ChipSelect, DarkButton, toggleIn } from '@/components/checkin/CheckInParts';
 import { colors } from '@/constants/colors';
+import { bestCoping, type CopingStat } from '@/data/insights';
 import { HELP_OPTIONS, INTENSITY_LABELS, URGE_FEELINGS, type HelpOption } from '@/data/urge';
-import { getEntry, updateEntry } from '@/storage/db';
+import { getEntry, listEntries, updateEntry } from '@/storage/db';
 import { formatTime } from '@/utils/time';
 
 // "What's underneath?": name the feeling, how strong, what would help.
@@ -19,11 +21,20 @@ export default function UrgeUnderneath() {
   const [feelings, setFeelings] = useState<string[]>([]);
   const [intensity, setIntensity] = useState<number | null>(null);
   const [help, setHelp] = useState<HelpOption | null>(null);
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [works, setWorks] = useState<CopingStat | null>(null);
 
   useEffect(() => {
     if (id) getEntry(id).then((e) => setLoggedAt(e?.occurredAt ?? null));
+  }, [id]);
+
+  // What has helped this person before (last 60 days), to suggest it now.
+  useEffect(() => {
+    listEntries({ type: 'urge', from: Date.now() - 60 * 24 * 3600_000 })
+      .then((urges) => setWorks(bestCoping(urges.filter((u) => u.id !== id))))
+      .catch(() => {});
   }, [id]);
 
   async function save() {
@@ -31,7 +42,7 @@ export default function UrgeUnderneath() {
     setSaving(true);
     setError(null);
     try {
-      await updateEntry(id, { emotions: feelings, intensity, copingUsed: help });
+      await updateEntry(id, { emotions: feelings, intensity, copingUsed: help, situation: note.trim() || null });
       if (help) router.replace({ pathname: '/urge-check/wave', params: { id, help } });
       else router.replace('/urge');
     } catch {
@@ -109,11 +120,36 @@ export default function UrgeUnderneath() {
         </View>
 
         <Text style={styles.sectionTitle}>What would help right now?</Text>
+        {works ? (
+          <View style={styles.worksCard}>
+            <Ionicons name="sparkles-outline" size={18} color={colors.greenDark} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.worksTitle}>What’s worked for you</Text>
+              <Text style={styles.worksText}>
+                {works.label} helped {works.helped} of the {works.tried} times you tried it.
+              </Text>
+            </View>
+            {help !== works.option ? (
+              <Pressable
+                onPress={() => setHelp(works.option)}
+                accessibilityRole="button"
+                accessibilityLabel={`Choose ${works.label}`}
+                style={styles.worksButton}
+              >
+                <Text style={styles.worksButtonText}>Try it</Text>
+              </Pressable>
+            ) : (
+              <Ionicons name="checkmark-circle" size={22} color={colors.green} />
+            )}
+          </View>
+        ) : null}
         <ChipSelect
           options={HELP_OPTIONS.map((h) => ({ value: h.value, label: h.label }))}
           selected={help ? [help] : []}
           onToggle={(v) => setHelp((cur) => (cur === v ? null : v))}
         />
+
+        <NoteField value={note} onChange={setNote} placeholder="e.g. after a stressful call" />
 
         {error ? <NoticeCard message={error} tone="error" /> : null}
 
@@ -126,6 +162,19 @@ export default function UrgeUnderneath() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: 20, paddingBottom: 24, gap: 14 },
+  worksCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.greenTint,
+    borderRadius: 16,
+    padding: 12,
+    marginTop: -4,
+  },
+  worksTitle: { fontSize: 14, fontWeight: '700', color: colors.greenDark },
+  worksText: { fontSize: 13, lineHeight: 18, color: colors.greenDark },
+  worksButton: { backgroundColor: colors.green, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  worksButtonText: { fontSize: 13, fontWeight: '700', color: colors.surface },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   loggedPill: {
     backgroundColor: colors.greenTint,

@@ -130,7 +130,32 @@ export default function UrgeScreen() {
           ) : (
             <Text style={styles.muted}>Your urges this week will show here, by time of day.</Text>
           )}
+          <Pressable
+            onPress={() => router.push('/insights')}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={styles.insightsLink}
+          >
+            <Text style={styles.insightsLinkText}>See your insights</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.green} />
+          </Pressable>
         </View>
+
+        <Pressable
+          onPress={() => router.push('/calm-plan')}
+          accessibilityRole="button"
+          accessibilityLabel="My calm plan. Small things that help you, ready for hard moments"
+          style={styles.calmCard}
+        >
+          <View style={[styles.calmIcon, { backgroundColor: colors.greenTint }]}>
+            <Ionicons name="list-outline" size={22} color={colors.greenDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.calmTitle}>My calm plan</Text>
+            <Text style={styles.muted}>Small things that help you, ready for hard moments</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        </Pressable>
 
         <Pressable
           onPress={() => router.push('/calm')}
@@ -174,6 +199,8 @@ export default function UrgeScreen() {
 }
 
 const styles = StyleSheet.create({
+  insightsLink: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', marginTop: 4 },
+  insightsLinkText: { fontSize: 14, fontWeight: '600', color: colors.green },
   calmCard: {
     flexDirection: 'row',
     alignItems: 'center',

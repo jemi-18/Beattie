@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
+import { NoteField } from '@/components/checkin/NoteField';
 import {
   Card,
   ChipSelect,
@@ -27,6 +28,7 @@ export default function BeforeCheckIn() {
   const [hunger, setHunger] = useState<number | null>(null);
   const [feelings, setFeelings] = useState<string[]>([]);
   const [source, setSource] = useState<HungerSource | null>(null);
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +39,12 @@ export default function BeforeCheckIn() {
     setSaving(true);
     setError(null);
     try {
-      const meal = await updateEntry(id, { hungerBefore: hunger, emotions: feelings, hungerSource: source });
+      const meal = await updateEntry(id, {
+        hungerBefore: hunger,
+        emotions: feelings,
+        hungerSource: source,
+        situation: note.trim() || null,
+      });
       scheduleAfterMealCheckIn(id, meal ? mealTitle(meal) : 'your meal');
       rescheduleNudges();
       router.replace('/today');
@@ -92,6 +99,8 @@ export default function BeforeCheckIn() {
             })}
           </View>
         </Card>
+
+        <NoteField value={note} onChange={setNote} placeholder="e.g. eating at my desk, after a long day" />
 
         {error ? <NoticeCard message={error} tone="error" /> : null}
 

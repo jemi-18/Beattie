@@ -6,10 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
 import { useWindowTimes } from '@/hooks/useWindowTimes';
-import { colors } from '@/constants/colors';
+import { activeThemeId, colors } from '@/constants/colors';
+import { THEMES, type ThemeId } from '@/constants/themes';
 import { badgesFor, levelFor, pointsFor, REWARDS, streakDays, weekDots, type Badge } from '@/data/wins';
 import { listEntries } from '@/storage/db';
 import { getRewardState, unlockReward, type RewardState } from '@/storage/rewards';
+import { applyTheme } from '@/storage/theme';
 import type { Entry } from '@/storage/types';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -56,13 +58,20 @@ export default function WinsScreen() {
     setBusy(id);
     try {
       setRewards(await unlockReward(id, cost, available));
-      setNotice('Unlocked! Switching app themes arrives in a later update, and it’s yours to keep.');
+      setNotice('Unlocked! Tap “Use” to switch to it.');
     } catch {
       setNotice(`You need ${cost - available} more points for this one. Keep showing up, there’s no rush.`);
     } finally {
       setBusy(null);
     }
   }
+
+  function chooseTheme(id: ThemeId) {
+    setNotice(null);
+    if (!applyTheme(id)) setNotice('Theme saved. Close and reopen Beattie to see it.');
+  }
+
+  const anyThemeOwned = THEMES.some((t) => t.rewardId && rewards.unlocked.includes(t.rewardId));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -107,7 +116,7 @@ export default function WinsScreen() {
               </View>
             ))}
           </View>
-          <Text style={styles.streakNote}>Any log counts: a meal, a check-in or an urge.</Text>
+          <Text style={styles.streakNote}>Any log counts: a meal, a check-in or an urge. One rest day won’t break your streak.</Text>
         </View>
 
         {/* Level */}
@@ -145,27 +154,58 @@ export default function WinsScreen() {
           {REWARDS.map((r, i) => {
             const owned = rewards.unlocked.includes(r.id);
             const affordable = available >= r.cost;
+            const theme = THEMES.find((t) => t.rewardId === r.id);
+            const inUse = theme?.id === activeThemeId;
             return (
               <View key={r.id} style={[styles.rewardRow, i > 0 && styles.divider]}>
+                {theme ? <View style={[styles.swatch, { backgroundColor: theme.swatch }]} /> : null}
                 <Text style={styles.rewardTitle}>{r.title}</Text>
-                <Pressable
-                  onPress={() => unlock(r.id, r.cost)}
-                  disabled={owned || busy !== null}
-                  accessibilityRole="button"
-                  accessibilityLabel={owned ? `${r.title}, unlocked` : `Unlock ${r.title} for ${r.cost} points`}
-                  style={[styles.costPill, owned && styles.costOwned, !owned && !affordable && styles.costLocked]}
-                >
-                  {busy === r.id ? (
-                    <ActivityIndicator color={colors.surface} size="small" />
-                  ) : (
-                    <Text style={[styles.costText, owned && styles.costTextOwned]}>
-                      {owned ? 'Unlocked' : `${r.cost} pts`}
-                    </Text>
-                  )}
-                </Pressable>
+                {owned && theme ? (
+                  <Pressable
+                    onPress={() => chooseTheme(theme.id)}
+                    disabled={inUse}
+                    accessibilityRole="button"
+                    accessibilityLabel={inUse ? `${r.title}, in use` : `Use ${r.title}`}
+                    style={[styles.costPill, styles.costOwned]}
+                  >
+                    <Text style={[styles.costText, styles.costTextOwned]}>{inUse ? 'In use' : 'Use'}</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={() => unlock(r.id, r.cost)}
+                    disabled={owned || busy !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel={owned ? `${r.title}, unlocked` : `Unlock ${r.title} for ${r.cost} points`}
+                    style={[styles.costPill, owned && styles.costOwned, !owned && !affordable && styles.costLocked]}
+                  >
+                    {busy === r.id ? (
+                      <ActivityIndicator color={colors.surface} size="small" />
+                    ) : (
+                      <Text style={[styles.costText, owned && styles.costTextOwned]}>
+                        {owned ? 'Unlocked' : `${r.cost} pts`}
+                      </Text>
+                    )}
+                  </Pressable>
+                )}
               </View>
             );
           })}
+          {anyThemeOwned ? (
+            <View style={[styles.rewardRow, styles.divider]}>
+              <View style={[styles.swatch, { backgroundColor: THEMES[0].swatch }]} />
+              <Text style={styles.rewardTitle}>{THEMES[0].name}</Text>
+              <Pressable
+                onPress={() => chooseTheme('beattie')}
+                disabled={activeThemeId === 'beattie'}
+                accessibilityRole="button"
+                style={[styles.costPill, styles.costOwned]}
+              >
+                <Text style={[styles.costText, styles.costTextOwned]}>
+                  {activeThemeId === 'beattie' ? 'In use' : 'Use'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {notice ? <NoticeCard message={notice} /> : null}
@@ -280,6 +320,7 @@ const styles = StyleSheet.create({
 
   rewardRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
   rewardTitle: { flex: 1, fontSize: 15, color: colors.textPrimary },
+  swatch: { width: 18, height: 18, borderRadius: 9 },
   costPill: {
     minWidth: 78,
     alignItems: 'center',

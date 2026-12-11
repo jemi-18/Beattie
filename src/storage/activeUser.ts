@@ -16,7 +16,10 @@ export async function getActiveUserId(): Promise<string | null> {
   if (!loaded) {
     // First call after the app opens: read the saved session from auth.ts.
     const { getCurrentUser } = await import('./auth');
-    await getCurrentUser(); // sets activeUserId as a side effect
+    // Use the result directly: with code-splitting (web), the dynamically imported
+    // module can be a separate copy, so its side effect may not reach this one.
+    const user = await getCurrentUser();
+    if (!loaded) activeUserId = user?.id ?? null;
     loaded = true;
   }
   return activeUserId;

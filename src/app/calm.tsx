@@ -1,20 +1,39 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalmSoundTiles } from '@/components/calm/CalmSoundTiles';
 import { useCalmPlayer } from '@/components/calm/useCalmPlayer';
 import { colors } from '@/constants/colors';
+import { MUSIC_APPS, MUSIC_MOODS, openMusic, type MusicApp, type MusicMood } from '@/data/music';
+import { getMusicApp, saveMusicApp } from '@/storage/musicApp';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const TIMER_OPTIONS = [0, 5, 10, 20]; // minutes; 0 = keep playing
 
 // Calm sounds: soft piano, rain, waves and a warm hum, with an optional fade-out timer.
 export default function CalmScreen() {
   const router = useRouter();
-  const { currentId, toggle, fadeOut } = useCalmPlayer();
+  const { currentId, toggle, fadeOut, stop } = useCalmPlayer();
   const [minutes, setMinutes] = useState(10);
+  const [musicApp, setMusicApp] = useState<MusicApp>('spotify');
+
+  useEffect(() => {
+    getMusicApp().then(setMusicApp);
+  }, []);
+
+  function chooseApp(app: MusicApp) {
+    setMusicApp(app);
+    saveMusicApp(app);
+  }
+
+  async function play(mood: MusicMood) {
+    stop(); // don't play two things at once
+    await openMusic(musicApp, mood).catch(() => {});
+  }
 
   // Fade out after the chosen time while something is playing.
   useEffect(() => {
@@ -65,6 +84,53 @@ export default function CalmScreen() {
           </View>
         </View>
 
+        {/* Your music: opens Spotify or YouTube Music */}
+        <View style={styles.card}>
+          <View style={styles.musicTop}>
+            <Text style={styles.cardTitle}>Your music</Text>
+            <Ionicons name="open-outline" size={16} color={colors.textMuted} />
+          </View>
+          <Text style={styles.musicHelp}>Opens calm playlists in your music app. Free accounts work too.</Text>
+
+          <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Open music in">
+            {MUSIC_APPS.map((a) => {
+              const on = musicApp === a.value;
+              return (
+                <Pressable
+                  key={a.value}
+                  onPress={() => chooseApp(a.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.segmentItem, on && styles.segmentOn]}
+                >
+                  <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{a.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.moodGrid}>
+            {MUSIC_MOODS.map((m) => (
+              <Pressable
+                key={m.id}
+                onPress={() => play(m)}
+                accessibilityRole="link"
+                accessibilityLabel={`${m.title}. Opens in ${musicApp === 'spotify' ? 'Spotify' : 'YouTube Music'}`}
+                style={({ pressed }) => [styles.mood, { backgroundColor: m.tint }, pressed && { opacity: 0.8 }]}
+              >
+                <Ionicons name={m.icon as IconName} size={20} color={m.text} />
+                <Text style={[styles.moodTitle, { color: m.text }]} numberOfLines={1}>
+                  {m.title}
+                </Text>
+                <Text style={[styles.moodSub, { color: m.text }]} numberOfLines={1}>
+                  {m.subtitle}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.musicNote}>Beattie doesn’t connect to your account or see what you play.</Text>
+        </View>
+
         <View style={styles.tipCard}>
           <Ionicons name="leaf-outline" size={18} color={colors.greenDark} />
           <Text style={styles.tipText}>
@@ -72,7 +138,7 @@ export default function CalmScreen() {
           </Text>
         </View>
 
-        <Text style={styles.footnote}>All sounds were made for BEATTIE and play right on your phone.</Text>
+        <Text style={styles.footnote}>The sounds above were made for BEATTIE and play right on your phone, even offline.</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -106,6 +172,18 @@ const styles = StyleSheet.create({
   timerText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
   timerTextOn: { color: colors.surface },
 
+  musicTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  musicHelp: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: -6 },
+  segment: { flexDirection: 'row', backgroundColor: colors.segmentBg, borderRadius: 999, padding: 4 },
+  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999 },
+  segmentOn: { backgroundColor: colors.surface },
+  segmentText: { fontSize: 14, fontWeight: '600', color: colors.textMuted },
+  segmentTextOn: { color: colors.textPrimary },
+  moodGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  mood: { width: '48.5%', borderRadius: 16, padding: 12, gap: 4 },
+  moodTitle: { fontSize: 14, fontWeight: '700', marginTop: 4 },
+  moodSub: { fontSize: 12, opacity: 0.85 },
+  musicNote: { fontSize: 12, color: colors.textMuted },
   tipCard: {
     flexDirection: 'row',
     gap: 10,

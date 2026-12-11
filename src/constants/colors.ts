@@ -1,6 +1,11 @@
 // Beattie colour tokens (from the team's Hexcodes sheet).
 // Use these names in components instead of raw hex values.
-export const colors = {
+import Storage from 'expo-sqlite/kv-store';
+import { Platform } from 'react-native';
+
+import { THEME_KEY, themeById } from './themes';
+
+const base = {
   background: '#F6F1E7', // Screen background (cream)
   surface: '#FFFFFF', // Cards, tab bar
   border: '#E6DECF', // Card and tab bar borders
@@ -27,6 +32,21 @@ export const colors = {
   danger: '#8A2A22', // Delete button
   toggleOff: '#CFC6B4', // Switch track when off
   segmentBg: '#F3EDE0', // Body, Mind, Both selector background
-} as const;
+};
 
-export type ColorToken = keyof typeof colors;
+export type ColorToken = keyof typeof base;
+
+// An unlocked theme (chosen on the Wins screen) swaps a few tokens. It's read once at
+// start-up, because styles are built when the app loads; choosing a theme restarts the app.
+function savedThemeId(): string | null {
+  try {
+    // The web preview has no synchronous SQLite, so it keeps the choice in localStorage.
+    if (Platform.OS === 'web') return globalThis.localStorage?.getItem(THEME_KEY) ?? null;
+    return Storage.getItemSync(THEME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const activeThemeId = themeById(savedThemeId()).id;
+export const colors: Record<ColorToken, string> = { ...base, ...themeById(activeThemeId).overrides };

@@ -8,6 +8,8 @@ export interface NudgeSettings {
   longGapAlert: boolean; // if 4+ hrs pass without eating
   afterMealCheckIn: boolean; // 20 min after "Start eating"
   quietHours: boolean; // no nudges 10 pm to 7 am
+  urgeHeadsUp: boolean; // 15 min before urges usually show up
+  weeklyReflection: boolean; // Sunday evening: a look back at the week
 }
 
 export const DEFAULT_NUDGES: NudgeSettings = {
@@ -15,6 +17,8 @@ export const DEFAULT_NUDGES: NudgeSettings = {
   longGapAlert: true,
   afterMealCheckIn: true,
   quietHours: true,
+  urgeHeadsUp: true,
+  weeklyReflection: true,
 };
 
 export const NUDGES_KEY = 'beattie.nudges.v1';

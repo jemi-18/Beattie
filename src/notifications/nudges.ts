@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 
+import { usualUrgeTime } from '@/data/insights';
 import { listEntries } from '@/storage/db';
 import { getNudgeSettings, isQuietTime } from '@/storage/settings';
 import { getWindowTimes } from '@/storage/windows';
@@ -24,7 +25,29 @@ const ID = {
   longGap: 'beattie-long-gap',
   afterMeal: (entryId: string) => `beattie-after-${entryId}`,
   urgeTimer: (entryId: string) => `beattie-urge-${entryId}`,
+  headsUp: 'beattie-headsup',
+  weekly: 'beattie-weekly',
 };
+
+const HEADS_UP_BEFORE_MS = 15 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * 24 * 3600_000;
+
+// Next time a given local hour:minute comes round (today if still ahead, else tomorrow).
+function nextAt(hour: number, minute: number, now: number): number {
+  const d = new Date(now);
+  d.setHours(hour, minute, 0, 0);
+  if (d.getTime() <= now + 60_000) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+// Next Sunday at 6:30 pm.
+function nextSundayEvening(now: number): number {
+  const d = new Date(now);
+  d.setHours(18, 30, 0, 0);
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  if (d.getTime() <= now + 60_000) d.setDate(d.getDate() + 7);
+  return d.getTime();
+}
 
 const supported = Platform.OS !== 'web';
 
@@ -102,6 +125,8 @@ export async function rescheduleNudges(): Promise<void> {
     const times = await getWindowTimes();
     await cancel('beattie-window-');
     await cancel(ID.longGap);
+    await cancel(ID.headsUp);
+    await cancel(ID.weekly);
 
     const now = Date.now();
     const mealsToday = await listEntries({ type: 'meal', from: startOfDay() });
@@ -137,6 +162,35 @@ export async function rescheduleNudges(): Promise<void> {
           );
         }
       }
+    }
+
+    // A gentle heads-up 15 minutes before urges usually show up, pointing to the calm plan.
+    if (settings.urgeHeadsUp) {
+      const urges = await listEntries({ type: 'urge', from: now - THIRTY_DAYS_MS });
+      const usual = usualUrgeTime(urges);
+      if (usual) {
+        const at = nextAt(usual.hour, 0, now) - HEADS_UP_BEFORE_MS;
+        if (!quiet(at)) {
+          await schedule(
+            ID.headsUp,
+            at,
+            `A heads-up: ${usual.label} can be harder`,
+            'Your calm plan is ready if you need it. Noticing is already the win.',
+            '/calm-plan'
+          );
+        }
+      }
+    }
+
+    // Sunday evening: a short look back at the week.
+    if (settings.weeklyReflection) {
+      await schedule(
+        ID.weekly,
+        nextSundayEvening(now),
+        'Your week in Beattie',
+        'Take a minute to see what you noticed this week. No scores, just patterns.',
+        '/insights'
+      );
     }
   } catch {
     // Nudges are optional; never break the app over them.

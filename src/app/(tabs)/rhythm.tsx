@@ -38,6 +38,8 @@ const NUDGE_ROWS: { key: keyof NudgeSettings; title: string; hint: string }[] = 
   { key: 'windowReminders', title: 'Eat-window reminders', hint: '10 min before each window' },
   { key: 'longGapAlert', title: 'Long-gap alert', hint: 'if 4+ hrs pass without eating' },
   { key: 'afterMealCheckIn', title: 'After-meal check-in', hint: '20 min after you start eating' },
+  { key: 'urgeHeadsUp', title: 'Urge heads-up', hint: '15 min before urges usually show up' },
+  { key: 'weeklyReflection', title: 'Weekly reflection', hint: 'Sunday evening, a look at your week' },
   { key: 'quietHours', title: 'Quiet hours', hint: '10 pm to 7 am, no nudges' },
 ];
 
@@ -108,7 +110,12 @@ export default function RhythmScreen() {
     }
     setSettings(nextSettings);
     await saveNudgeSettings(nextSettings);
-    const anyOn = nextSettings.windowReminders || nextSettings.longGapAlert || nextSettings.afterMealCheckIn;
+    const anyOn =
+      nextSettings.windowReminders ||
+      nextSettings.longGapAlert ||
+      nextSettings.afterMealCheckIn ||
+      nextSettings.urgeHeadsUp ||
+      nextSettings.weeklyReflection;
     if (anyOn) await rescheduleNudges();
     else await cancelAllNudges();
   }

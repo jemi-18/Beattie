@@ -109,6 +109,23 @@ export default function TodayScreen() {
           </Pressable>
         </View>
 
+        {/* Insights */}
+        <Pressable
+          onPress={() => router.push('/insights')}
+          accessibilityRole="button"
+          accessibilityLabel="Your insights. Patterns from your logs"
+          style={({ pressed }) => [styles.insightsCard, pressed && styles.pressed]}
+        >
+          <View style={styles.insightsIcon}>
+            <Ionicons name="sparkles-outline" size={20} color={colors.greenDark} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.insightsTitle}>Your insights</Text>
+            <Text style={styles.insightsText}>When urges show up, what helps, how meals feel</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+        </Pressable>
+
         {/* Today's meals */}
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Today</Text>
@@ -220,6 +237,7 @@ function MealCard({ meal }: { meal: Entry }) {
             {formatTime(meal.occurredAt)}
           </Text>
           <Text style={styles.mealName}>{meal.note || 'Meal'}</Text>
+          {meal.situation ? <Text style={styles.mealNote}>“{meal.situation}”</Text> : null}
         </View>
         {meal.fullnessAfter !== null ? (
           <Text style={styles.fullnessPill}>Fullness {meal.fullnessAfter}</Text>
@@ -290,6 +308,27 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 999, backgroundColor: colors.greenDark, marginTop: 8, overflow: 'hidden' },
   trackFill: { height: '100%', borderRadius: 999, backgroundColor: colors.yellow },
 
+  mealNote: { fontSize: 13, fontStyle: 'italic', color: colors.textMuted, marginTop: 2 },
+  insightsCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 14,
+  },
+  insightsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.greenTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  insightsTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  insightsText: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   urgeCard: { backgroundColor: colors.peach, borderRadius: 22, padding: 20, alignItems: 'center', gap: 8 },
   urgeTitle: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
   urgeText: { fontSize: 14, color: colors.textOnPeach, textAlign: 'center' },

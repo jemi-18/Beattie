@@ -11,6 +11,7 @@ import { NUDGES_KEY } from './settings';
 import { signOutOfProviders } from './socialAuth';
 import { forgetEmailIf } from './rememberEmail';
 import { SUPPORT_KEY } from './support';
+import { resetTheme } from './theme';
 
 async function removeScoped(base: string) {
   const key = await scopedKey(base);
@@ -30,6 +31,7 @@ export async function deleteEverything(userId: string, email?: string): Promise<
   await removeScoped(NUDGES_KEY);
   await removeScoped(SUPPORT_KEY);
   await signOutOfProviders().catch(() => {});
+  resetTheme();
   await logOut();
   await deleteAccount(userId);
   if (email) await forgetEmailIf(email);

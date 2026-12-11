@@ -148,6 +148,11 @@ function EntryRow({ entry: e, divider, onPress }: { entry: Entry; divider: boole
           {detail}
           {mood ? ` · ${mood}` : ''}
         </Text>
+        {e.situation ? (
+          <Text style={styles.rowNote} numberOfLines={2}>
+            “{e.situation}”
+          </Text>
+        ) : null}
       </View>
       <Ionicons name="create-outline" size={18} color={colors.textMuted} />
     </Pressable>
@@ -181,6 +186,7 @@ const styles = StyleSheet.create({
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  rowNote: { fontSize: 13, fontStyle: 'italic', color: colors.textPrimary, marginTop: 3 },
   rowDetail: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
 
   empty: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: colors.border },

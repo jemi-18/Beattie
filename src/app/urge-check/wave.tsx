@@ -5,6 +5,7 @@ import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NoticeCard } from '@/components/auth/NoticeCard';
+import { CalmPlanCard } from '@/components/calm/CalmPlanCard';
 import { CalmSoundTiles } from '@/components/calm/CalmSoundTiles';
 import { useCalmPlayer } from '@/components/calm/useCalmPlayer';
 import { TrustedContactCard } from '@/components/settings/TrustedContactCard';
@@ -131,6 +132,8 @@ export default function WaveTimer() {
             </View>
 
             {option.value === 'text_someone' ? <TrustedContactCard mode="reach" /> : null}
+
+            <CalmPlanCard />
 
             {option.value === 'planned_snack' ? (
               <DarkButton label="Log my snack" onPress={() => router.replace('/log')} />

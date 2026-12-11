@@ -160,6 +160,59 @@ Built one section at a time. Each section is its own branch and pull request.
 - There's Skip, Back and Next, then "Get started" goes to Welcome.
 - It's shown once per phone (`beattie.onboarded.v1`). Settings → "See the intro again" replays it.
 
+## Calm sounds: "Your music" (Spotify / YouTube Music)
+
+- A **Your music** card on the Calm sounds screen has four moods: Peaceful piano, Rain & nature, Lo-fi chill, Meditation.
+- Each button opens a **search** for that mood in Spotify or YouTube Music. The person picks the app with a toggle, and the choice is remembered on the phone (`beattie.musicApp.v1`).
+- We open a search, not a fixed playlist, so a deleted or renamed playlist can't break a button.
+- On a phone, Spotify opens through `spotify:search:…` if the app is installed, otherwise through open.spotify.com in the browser.
+- **No Spotify login or API.** From February 2026, Spotify's developer mode needs Premium, allows only 5 users, and needs a registered business with 250k monthly users to go public. Opening links avoids all of that, works with free accounts, and works in Expo Go.
+- Any built-in sound stops before the music app opens.
+- The built-in sounds stay, because they work offline and inside the urge timer, so nobody gets sent out of the app mid-urge.
+
+## Insights, "What works for you" and My calm plan
+
+**Insights** (`/insights`): open it from the card on Today, "See your insights" on the Urge tab, or Settings.
+
+- Covers the last 7 or 30 days.
+- Shows counts of meals logged, urges noticed and full check-ins.
+- **What we noticed** gives short, kind sentences, and only once there's enough data: when urges show up, the top feeling underneath, what helped, how many urges passed or eased, and how meals left the person feeling.
+- Charts show urges by time of day, how urges went after pausing, a "helped X of Y" bar for each coping option, and a meals-and-mood shift (more settled / same / less settled).
+- No scores, calories or weights. All of it is worked out on the phone (`src/data/insights.ts`).
+
+**What works for you:**
+
+- On "What's underneath?", if an option has helped this person at least half the time over at least 2 tries in the last 60 days, a card says e.g. "Step outside helped 2 of the 2 times you tried it", with a **Try it** button.
+- "Helped" means the urge passed or eased.
+
+**My calm plan** (`/calm-plan`, from the Urge tab):
+
+- Up to 6 short steps the person writes in a calm moment, with idea chips to start from. Steps can be reordered and removed.
+- Saved per account (`beattie.calmPlan.v1:<user id>`).
+- Shown on the urge timer under the calm sounds. If there's no plan yet, a link offers to make one.
+
+## Everyday quick wins, smarter nudges, themes, app icon
+
+- **Kinder streaks:** one missed day in a row is a rest day and doesn't break the streak. Two in a row do. Rest days aren't counted (`streakDays` in `src/data/wins.ts`).
+- **Short notes:** an optional note of up to 120 characters on the before check-in, on "What's underneath?" and on the edit screen. It's saved in the entry's existing `situation` field, so the database didn't change. It shows in italics on Today and in History.
+- **Quick log:** on Log a meal:
+  - "Same as last <meal>" fills in the foods from the last meal of that type.
+  - Any meal can be **saved as a favourite** (up to 8 per account, `beattie.favourites.v1:<user id>`). Tapping a favourite fills in its foods.
+  - "Edit favourites" removes them.
+- **Urge heads-up:**
+  - If urges cluster in a 2-hour stretch (at least 4 urges on 3+ days, with 3+ and 40%+ of them in that stretch, over the last 30 days), a nudge comes 15 minutes before, e.g. "A heads-up: evenings can be harder".
+  - Tapping it opens My calm plan. It respects quiet hours and has its own switch on Rhythm.
+- **Weekly reflection:** Sunday at 6:30 pm, "Your week in Beattie" opens Insights. It has its own switch on Rhythm.
+- **Themes:**
+  - Unlocked themes (Olive grove, Lavender dusk, Peach sunrise) can be used from Wins, and "Beattie (original)" switches back.
+  - A theme swaps a few colour tokens (`src/constants/themes.ts`). It's read when the app starts, so choosing one restarts the app.
+  - Logging out goes back to the original look.
+- **App icon and splash:**
+  - The Beattie logo on cream for the app icon and the Android adaptive icon (with a monochrome version), plus a cream splash screen with the logo through `expo-splash-screen`.
+  - Needs a new `eas build` to show on phones.
+- **Fix:** after a restart, the app works out who is signed in from the result directly (`src/storage/activeUser.ts`), so logs and points always load.
+- **Known web-preview limit:** in the laptop browser preview, saved data may not survive a page refresh. Phones use native storage and keep everything.
+
 ## Ideas for after the mockup
 
 - Let people set their own eating-window times.
