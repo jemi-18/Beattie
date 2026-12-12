@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Built copies of the Node scripts (scripts/run-ts.mjs)
+.scripts-build/

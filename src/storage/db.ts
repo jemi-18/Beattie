@@ -17,7 +17,7 @@ import { requireActiveUserId } from './activeUser';
 // ---------- Migrations ----------
 // Append new migrations to the end. Never edit one that has shipped.
 // The DB version is tracked with PRAGMA user_version.
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   // 1: initial table
   `
   CREATE TABLE entries (
